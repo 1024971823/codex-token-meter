@@ -3,65 +3,82 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Token Meter · 悬浮窗</title>
+<title>Token Meter · 悬浮窗 · R.L.</title>
 <style>
-  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --fg:#e6edf3; --dim:#8b949e; --accent:#58a6ff; --green:#3fb950; --yellow:#d29922; --red:#f85149; --purple:#bc8cff; --cyan:#39c5cf; }
+  :root { --bg:#eef2f3; --plate:#ffffff; --metal:#dbe2e5; --line:rgba(24,40,46,.12); --fg:#172328; --dim:#6f8087; --green:#5cb43c; --green2:#2e8a4f; --teal:#14a596; --orange:#f0901e; --red:#df454a; --amber:#e8b21c; --mono:"JetBrains Mono","SFMono-Regular",Consolas,monospace; --ease:cubic-bezier(.22,.8,.24,1); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e1619; --plate:#172328; --metal:#26353c; --line:rgba(190,220,215,.1); --fg:#e3eeee; --dim:#86999e; } }
   * { box-sizing:border-box; }
-  html, body { margin:0; background:var(--bg); color:var(--fg); font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
-  #app { padding:8px 10px; min-width:260px; }
-  .bar { display:flex; align-items:center; gap:6px; }
-  .dot { width:7px; height:7px; border-radius:50%; background:var(--red); flex:none; }
-  .dot.on { background:var(--green); box-shadow:0 0 5px var(--green); }
-  select { flex:1; min-width:0; background:var(--panel); color:var(--fg); border:1px solid var(--border); border-radius:5px; font-size:11px; padding:2px 4px; }
-  button { background:var(--panel); color:var(--fg); border:1px solid var(--border); border-radius:5px; font-size:11px; padding:2px 7px; cursor:pointer; white-space:nowrap; }
-  button:hover { border-color:var(--accent); }
-  .title { margin:8px 0 2px; display:flex; gap:6px; align-items:baseline; }
-  .title b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
-  .title .follow { color:var(--green); font-size:10px; border:1px solid var(--green); border-radius:999px; padding:0 6px; flex:none; }
-  .sub { color:var(--dim); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .big { display:flex; align-items:baseline; gap:8px; margin:6px 0 2px; }
-  .big .v { font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .big .d { color:var(--green); font-variant-numeric:tabular-nums; }
-  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:6px 0 8px; }
-  .grid > div { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:3px 5px; }
-  .grid .k { color:var(--dim); font-size:10px; }
-  .grid .n { font-weight:600; font-variant-numeric:tabular-nums; }
-  .agents { border:1px solid var(--border); border-radius:7px; overflow:hidden; }
-  .ag { display:grid; grid-template-columns:1fr auto auto; gap:2px 8px; padding:4px 7px; border-bottom:1px solid #21262d; font-variant-numeric:tabular-nums; }
-  .ag:last-child { border-bottom:none; }
-  .ag .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-  .ag.child .nm { color:var(--cyan); }
-  .ag .tree { color:var(--border); font-family:ui-monospace,monospace; font-weight:400; }
-  .ag .tot { font-weight:600; text-align:right; }
-  .ag .dl { color:var(--green); text-align:right; min-width:42px; }
-  .ag .meta { grid-column:1 / -1; color:var(--dim); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ag .meta .m { color:var(--yellow); }
-  .ag .meta .r { color:var(--purple); }
-  .st { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--dim); margin-right:5px; vertical-align:middle; }
-  .st.running { background:var(--green); animation:pulse 1.2s ease-in-out infinite; }
-  .st.error { background:var(--red); } .st.aborted { background:var(--yellow); }
-  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.3; } }
-  .flash { animation:flash 1.4s ease-out; }
-  @keyframes flash { 0% { background:rgba(63,185,80,.4); } 100% { background:transparent; } }
-  .foot { color:var(--dim); font-size:10px; margin-top:6px; display:flex; justify-content:space-between; gap:6px; }
-  .empty { color:var(--dim); text-align:center; padding:30px 0; }
-  .hint { color:var(--yellow); font-size:10px; margin-top:6px; }
-  .badge { font-size:10px; border-radius:999px; padding:0 6px; border:1px solid var(--border); color:var(--dim); flex:none; }
-  .badge.codex { color:#10a37f; border-color:#10a37f; } .badge.claude { color:#d97757; border-color:#d97757; }
-  .badge.antigravity { color:#4285f4; border-color:#4285f4; } .badge.devin-local, .badge.devin-cloud { color:var(--purple); border-color:var(--purple); }
-  .st.waiting { background:var(--yellow); }
-  .provs { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
-  .provs span { font-size:10px; color:var(--dim); }
-  .provs i { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--dim); margin-right:3px; }
-  .provs .active i { background:var(--green); } .provs .connected i { background:var(--accent); } .provs .error i, .provs .needs-key i { background:var(--red); }
-  a { color:var(--accent); }
-  @media (prefers-reduced-motion: reduce) { .st.running, .flash { animation:none; } }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font:12px/1.45 "Bahnschrift","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  body { background-image:radial-gradient(400px 260px at 100% 0,rgba(92,180,60,.16),transparent 70%),radial-gradient(300px 260px at 0 100%,rgba(20,165,150,.14),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72.7' viewBox='0 0 42 72.7'%3E%3Cpath d='M21 0l21 12.1v24.2L21 48.5 0 36.4V12.1zM21 48.5v24.2' fill='none' stroke='%2314a596' stroke-opacity='.07'/%3E%3C/svg%3E"); background-attachment:fixed; min-height:100vh; }
+  #app { position:relative; padding:12px 14px 14px; min-width:270px; }
+  #app::before { content:""; position:fixed; left:0; right:0; top:-80px; height:80px; pointer-events:none; background:linear-gradient(180deg,transparent,rgba(92,180,60,.08),transparent); animation:scan 7s linear infinite; }
+  @keyframes scan { to { top:100%; } }
+  .bar { display:flex; align-items:center; gap:8px; }
+  .logo { flex:none; }
+  .logo { color:var(--fg); transition:color .4s; }
+  .bar.live .logo { color:var(--green2); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; }
+  .dot.on { background:var(--green); box-shadow:0 0 0 3px rgba(92,180,60,.25); }
+  select { flex:1; min-width:0; height:28px; background:var(--plate); color:var(--fg); border:1px solid var(--line); border-radius:9px; font-size:11.5px; padding:0 6px; }
+  button { height:28px; background:linear-gradient(135deg,var(--green),var(--green2)); color:#fff; border:0; border-radius:9px; font-size:11.5px; padding:0 11px; cursor:pointer; white-space:nowrap; transition:transform .2s var(--ease); }
+  button:hover { transform:translateY(-1px); }
+  #body { margin-top:12px; animation:in .5s var(--ease) both; }
+  @keyframes in { from { opacity:0; transform:translateY(8px); } }
+  .title { display:flex; align-items:center; gap:7px; font-size:14px; }
+  .title b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .title a { color:inherit; }
+  .badge { font:600 9.5px var(--mono); letter-spacing:.06em; color:#fff; border-radius:6px; padding:2px 6px; text-transform:uppercase; flex:none; }
+  .sub { color:var(--dim); font:10.5px var(--mono); margin-top:2px; }
+  .hero { display:flex; align-items:center; gap:14px; margin-top:12px; padding:12px; border-radius:16px; background:var(--plate); border:1px solid var(--line); box-shadow:0 10px 24px -18px rgba(20,40,40,.5); position:relative; overflow:hidden; }
+  .hero::after { content:""; position:absolute; right:14px; top:0; width:40px; height:3px; border-radius:0 0 3px 3px; background:linear-gradient(90deg,var(--green),var(--teal)); }
+  .ring { transform:rotate(-90deg); flex:none; }
+  .ring circle { transition:stroke-dasharray .8s var(--ease),stroke-dashoffset .8s var(--ease); }
+  .hero .v { font-size:28px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .hero .d { font-size:11.5px; color:var(--dim); margin-top:3px; }
+  .hero .up { color:var(--orange); font-weight:600; }
+  .hero .cost { color:var(--green2); font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px; }
+  .grid > div { background:var(--plate); border:1px solid var(--line); border-radius:11px; padding:7px 8px; }
+  .grid .k { color:var(--dim); font-size:10.5px; display:flex; align-items:center; gap:4px; }
+  .grid .k i { width:6px; height:6px; border-radius:2px; }
+  .grid .n { font-weight:600; font-variant-numeric:tabular-nums; font-size:13px; }
+  .sec { margin:14px 2px 6px; font-weight:600; font-size:12px; display:flex; justify-content:space-between; }
+  .sec span { color:var(--dim); font-weight:400; font-size:11px; }
+  .agents { display:grid; gap:6px; }
+  .ag { background:var(--plate); border:1px solid var(--line); border-radius:12px; padding:8px 10px; transition:border-color .4s; }
+  .ag.flash { animation:flash 1.1s var(--ease); }
+  @keyframes flash { 0% { border-color:var(--orange); box-shadow:0 0 0 0 rgba(240,144,30,.45); } 100% { box-shadow:0 0 0 10px rgba(240,144,30,0); } }
+  .ag .r1 { display:flex; align-items:center; gap:6px; }
+  .ag .r1 b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ag .role { font-size:10px; color:var(--dim); border:1px solid var(--line); border-radius:5px; padding:0 4px; }
+  .ag .dl { margin-left:auto; color:var(--orange); font:600 10.5px var(--mono); }
+  .ag .tot { font-weight:600; font-variant-numeric:tabular-nums; }
+  .ag .r2 { display:flex; justify-content:space-between; gap:8px; color:var(--dim); font-size:10.5px; margin:2px 0 6px; }
+  .ag .r2 .m { font-family:var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .track { height:5px; border-radius:4px; background:var(--metal); overflow:hidden; display:flex; }
+  .track i { display:block; height:100%; transition:width .8s var(--ease); }
+  .st { width:8px; height:8px; border-radius:50%; flex:none; background:var(--dim); }
+  .st.running { background:var(--green); animation:ping 1.5s infinite; }
+  .st.done { background:var(--teal); } .st.waiting { background:var(--amber); } .st.error { background:var(--red); } .st.aborted { background:var(--orange); } .st.idle { background:var(--metal); }
+  @keyframes ping { 0% { box-shadow:0 0 0 0 rgba(92,180,60,.55); } 100% { box-shadow:0 0 0 7px rgba(92,180,60,0); } }
+  .foot { display:flex; justify-content:space-between; color:var(--dim); font:10px var(--mono); letter-spacing:.08em; margin-top:10px; }
+  .provs { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .provs span { display:inline-flex; align-items:center; gap:4px; font-size:10.5px; color:var(--dim); background:var(--plate); border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
+  .provs i { width:6px; height:6px; border-radius:50%; }
+  .provs .installed i, .provs .needs-key i, .provs .error i { opacity:.35; }
+  .empty { color:var(--dim); text-align:center; padding:28px 8px; }
+  .hint { margin-top:8px; color:var(--orange); font-size:11px; }
+  #away { padding:30px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
 <div id="app">
-  <div class="bar">
+  <div class="bar" id="bar">
     <span class="dot" id="dot" title="实时连接"></span>
+    <!-- Rhine Lab mark: from Galaxy-2001/Rhine-Lab-Codex-Theme (MIT), see THIRD_PARTY_NOTICES.md -->
+    <svg class="logo" width="36" height="17" viewBox="40 30 1030 472" role="img" aria-label="Rhine Lab"><g fill="currentColor"><path d="M552 266 L409.5219 134.4781 A186 186 0 1 0 409.5219 397.5219 L552 266 L695.4781 134.4781 A186 186 0 1 1 695.4781 397.5219 L552 266 Z" fill="none" stroke="currentColor" stroke-width="84" stroke-linejoin="round" stroke-dasharray="2449.0890 81" stroke-dashoffset="971.5530"/><path transform="translate(278 266)" d="M-79.5 -25.5h54v-54h51v54h54v51h-54v54h-51v-54h-54z"/><path transform="translate(827 266)" d="M-72 -25.5h144v51H-72z"/></g></svg>
     <select id="pick" title="选择要显示的会话"></select>
     <button id="pin" title="置顶悬浮在其他窗口 (Codex) 上方">置顶</button>
   </div>
@@ -110,50 +127,65 @@ function renderPicker() {
   pick.value = state.sessions.some((s) => s.id === choice) ? choice : 'auto';
 }
 
-function agentRows(n, prefix, indent, out) {
+const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devin-local':'#5cb43c', 'devin-cloud':'#7f68e6' };
+const PART = [['input', '新输入', '#14a596'], ['cached', '缓存', '#8fd3c8'], ['output', '输出', '#f0901e'], ['reasoning', '推理', '#df454a']];
+const parts = (u) => ({ input: Math.max(0, u.input - u.cached), cached: u.cached, output: Math.max(0, u.output - u.reasoning), reasoning: u.reasoning });
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const prevW = new Map(), prevN = new Map();
+function stacked(k, u) {
+  const p = parts(u), t = (p.input + p.cached + p.output + p.reasoning) || 1;
+  return `<div class="track">${PART.map(([id, l, c]) => `<i style="background:${c}" data-k="${esc(k)}:${id}" data-w="${(p[id] / t * 100).toFixed(2)}" title="${l} ${fmt(p[id])}"></i>`).join('')}</div>`;
+}
+function motion(root) {
+  root.querySelectorAll('[data-w]').forEach((el) => { el.style.width = (reduced ? el.dataset.w : prevW.get(el.dataset.k) ?? 0) + '%'; prevW.set(el.dataset.k, el.dataset.w); });
+  root.querySelectorAll('[data-num]').forEach((el) => {
+    const k = el.dataset.k, to = Number(el.dataset.num), from = prevN.get(k) ?? (reduced ? to : 0); prevN.set(k, to);
+    if (from === to || reduced) { el.textContent = fmt(to); return; }
+    const t0 = performance.now(); const step = (t) => { const p = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+  });
+  root.getBoundingClientRect();
+  requestAnimationFrame(() => root.querySelectorAll('[data-w]').forEach((el) => { el.style.width = el.dataset.w + '%'; }));
+}
+function agentRows(n, depth, out) {
   const before = prev.get(n.id);
   const changed = before !== undefined && before !== n.usage.total;
   prev.set(n.id, n.usage.total);
   const isMain = n.depth === 0 && !n.nickname;
-  const ctx = n.contextWindow ? ` · 上下文 ${Math.min(100, Math.round(n.contextUsed / n.contextWindow * 100))}%` : '';
-  out.push(`<div class="ag ${isMain ? '' : 'child'} ${changed ? 'flash' : ''}">
-    <span class="nm"><span class="tree">${prefix}</span><span class="st ${esc(n.status)}"></span>${esc(isMain ? 'main' : n.name)}</span>
-    <span class="dl">${n.last.total ? '+' + fmt(n.last.total) : ''}</span>
-    <span class="tot">${fmt(n.usage.total)}</span>
-    <span class="meta">${n.role ? `<span class="r">${esc(n.role)}</span> · ` : ''}<span class="m">${esc(n.model || '-')}</span> · ${n.provider === 'devin-cloud' ? fmtAcu(n.acus) : `in ${fmt(n.usage.input)} / out ${fmt(n.usage.output)} · ${nodeCost(n)} · ${n.requests} 次`}${ctx} · ${ago(n.updatedAt)}</span>
+  const ctx = n.contextWindow ? Math.min(100, Math.round(n.contextUsed / n.contextWindow * 100)) : null;
+  out.push(`<div class="ag ${changed ? 'flash' : ''}" style="margin-left:${Math.min(depth, 4) * 12}px">
+    <div class="r1"><span class="st ${esc(n.status)}"></span><b>${esc(isMain ? 'main' : n.name)}</b>${n.role ? `<span class="role">${esc(n.role)}</span>` : ''}<span class="dl">${n.last.total ? '+' + fmt(n.last.total) : ''}</span><span class="tot">${n.provider === 'devin-cloud' ? fmtAcu(n.acus) : fmt(n.usage.total)}</span></div>
+    <div class="r2"><span class="m">${esc(n.model || '-')}</span><span>${n.provider === 'devin-cloud' ? '' : nodeCost(n)}${ctx === null ? '' : ' · 上下文 ' + ctx + '%'} · ${ago(n.updatedAt)}</span></div>
+    ${n.provider === 'devin-cloud' ? '' : stacked('a:' + n.id, n.usage)}
   </div>`);
-  n.children.forEach((c, i) => {
-    const last = i === n.children.length - 1;
-    agentRows(c, indent + (last ? '└ ' : '├ '), indent + (last ? '  ' : '│ '), out);
-  });
+  n.children.forEach((c) => agentRows(c, depth + 1, out));
 }
-
 function render() {
   if (!state) return;
   renderPicker();
   const { s, auto, followed } = current();
-  const provs = state.providers ? `<div class="provs">${state.providers.filter((p) => p.state !== 'not-found').map((p) => `<span class="${esc(p.state)}" title="${esc(p.detail || p.state)}"><i></i>${esc(PNAME[p.id] || p.name)}</span>`).join('')}</div>` : '';
+  const provs = state.providers ? `<div class="provs">${state.providers.filter((p) => p.state !== 'not-found').map((p) => `<span class="${esc(p.state)}" title="${esc(p.detail || p.state)}"><i style="background:${PCOLOR[p.id] || '#5cb43c'}"></i>${esc(PNAME[p.id] || p.name)}</span>`).join('')}</div>` : '';
   if (!s) { $('body').innerHTML = `<div class="empty">还没有会话。在 ${state.providers ? 'Codex / Claude Code / Antigravity / Devin' : 'Codex'} 里发一条消息后这里会实时显示。</div>${provs}`; return; }
   const u = s.subtreeUsage;
   let delta = 0;
   (function walk(n) { delta += n.last.total || 0; n.children.forEach(walk); })(s);
   const rows = [];
-  agentRows(s, '', '', rows);
+  agentRows(s, 0, rows);
   const subCount = (function count(n) { return n.children.reduce((a, c) => a + 1 + count(c), 0); })(s);
+  const p = parts(u), sum = (p.input + p.cached + p.output + p.reasoning) || 1, R = 30, C = 2 * Math.PI * R;
+  let acc = 0;
+  const arcs = PART.map(([id, , c]) => { const len = p[id] / sum * C; const o = `<circle cx="38" cy="38" r="${R}" stroke="${c}" stroke-width="9" fill="none" stroke-dasharray="${len.toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-acc).toFixed(1)}"/>`; acc += len; return o; }).join('');
+  const devin = s.provider === 'devin-cloud';
   $('body').innerHTML = `
-    <div class="title">${state.providers && s.provider ? `<span class="badge ${esc(s.provider)}">${esc(PNAME[s.provider] || s.provider)}</span>` : ''}<b title="${esc(s.cwd || '')}">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(label(s))}</a>` : esc(label(s))}</b>${auto && followed ? '<span class="follow">跟随中</span>' : ''}</div>
-    <div class="sub">会话 ${esc(s.id)}</div>
-    <div class="big"><span class="v">${fmt(u.total)}</span><span class="d">${delta ? '最近 +' + fmt(delta) : ''}</span><span class="d" style="color:var(--yellow)">${nodeCost(s, true)}</span></div>
-    <div class="grid">
-      <div><div class="k">输入</div><div class="n">${fmt(u.input)}</div></div>
-      <div><div class="k">缓存</div><div class="n">${fmt(u.cached)}</div></div>
-      <div><div class="k">输出</div><div class="n">${fmt(u.output)}</div></div>
-      <div><div class="k">推理</div><div class="n">${fmt(u.reasoning)}</div></div>
-    </div>
+    <div class="title">${state.providers && s.provider ? `<span class="badge" style="background:${PCOLOR[s.provider] || '#5cb43c'}">${esc(PNAME[s.provider] || s.provider)}</span>` : ''}<b title="${esc(s.cwd || '')}">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(label(s))}</a>` : esc(label(s))}</b></div>
+    <div class="sub">${auto ? (followed ? '自动跟随 · 最近发消息的会话' : '自动 · 最新会话') : '已固定'} · ${esc(s.id.slice(-12))}</div>
+    <div class="hero"><svg class="ring" width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="${R}" stroke="var(--metal)" stroke-width="9" fill="none"/>${devin ? '' : arcs}</svg>
+      <div><div class="v">${devin ? fmtAcu(s.subtreeAcus) : `<span data-k="tot" data-num="${u.total}">${fmt(u.total)}</span>`}</div><div class="d">${delta ? '<span class="up">最近 +' + fmt(delta) + '</span> · ' : ''}<span class="cost">${nodeCost(s, true)}</span></div></div></div>
+    <div class="grid">${PART.map(([id, l, c]) => `<div><div class="k"><i style="background:${c}"></i>${l === '新输入' ? '输入' : l}</div><div class="n">${fmt(id === 'input' ? u.input : id === 'output' ? u.output : u[id])}</div></div>`).join('')}</div>
+    <div class="sec">代理 <span>${subCount ? subCount + ' 个子代理 · ' + fmt(u.total - s.usage.total) : '无子代理'}</span></div>
     <div class="agents">${rows.join('')}</div>
-    <div class="foot"><span>${subCount ? `${subCount} 个子代理 ${fmt(u.total - s.usage.total)}` : '无子代理'}</span><span>${new Date().toLocaleTimeString()}</span></div>${provs}`;
+    <div class="foot"><span>R.L. TELEMETRY</span><span>${new Date().toLocaleTimeString()}</span></div>${provs}`;
+  motion($('body'));
 }
-
 $('pick').onchange = (e) => { choice = e.target.value; localStorage.setItem('ctm.mini.session', choice); render(); };
 
 // Document Picture-in-Picture keeps the mini view above every other window (Chrome / Edge 116+).
@@ -190,9 +222,9 @@ $('pin').onclick = async () => {
 
 function connect() {
   const es = new EventSource('/api/events');
-  es.onopen = () => $('dot').classList.add('on');
+  es.onopen = () => { $('dot').classList.add('on'); $('bar').classList.add('live'); };
   es.onmessage = (e) => { state = JSON.parse(e.data); render(); };
-  es.onerror = () => $('dot').classList.remove('on');
+  es.onerror = () => { $('dot').classList.remove('on'); $('bar').classList.remove('live'); };
 }
 connect();
 </script>
