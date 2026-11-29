@@ -30,8 +30,6 @@ body{background:radial-gradient(1200px 700px at 85% -10%,rgba(92,180,60,.12),tra
 .brand svg{flex:none}
 .brand b{display:block;font-size:15px;letter-spacing:.04em}
 .brand small{display:block;font:10px/1.3 var(--mono);color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
-.reel{transform-origin:center;transform-box:fill-box}
-.live-on .reel{animation:spin 6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 nav{position:relative;display:flex;flex-direction:column;gap:4px}
 nav .ind{position:absolute;left:0;right:0;top:0;height:46px;border-radius:14px;background:var(--plate2);box-shadow:var(--shadow);transition:transform .45s var(--ease);z-index:0}
@@ -226,7 +224,8 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 [data-theme=dark] #boot{background:radial-gradient(800px 500px at 50% 45%,#17252b,#091013)}
 #boot.out{opacity:0;filter:blur(8px);pointer-events:none}
 #boot .box{width:min(520px,86vw);display:grid;gap:18px;justify-items:center}
-#boot .logo path,#boot .logo circle{stroke-dasharray:400;stroke-dashoffset:400;animation:draw 1.4s var(--ease) forwards}
+#boot .logo{animation:logoIn 1.1s var(--ease) both}
+@keyframes logoIn{from{opacity:0;transform:scale(.82) rotate(-8deg)}}
 @keyframes draw{to{stroke-dashoffset:0}}
 #boot .lines{width:100%;font:12.5px/1.9 var(--mono);color:var(--ink2);min-height:110px}
 #boot .lines div{opacity:0;animation:typeIn .35s var(--ease) forwards}
@@ -257,11 +256,16 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 @container (max-width:600px){
   .kpirow{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.rl-mark{color:var(--ink);flex:none;transition:color .4s}
+.live-on .rl-mark{color:var(--green2)}
+#boot .rl-mark{color:var(--ink)}
 </style>
 </head>
 <body>
 <div id="boot" hidden><div class="box">
-  <svg class="logo" width="180" height="96" viewBox="0 0 120 64" fill="none" stroke="#5cb43c" stroke-width="3" stroke-linecap="round"><circle cx="34" cy="32" r="22"/><circle cx="86" cy="32" r="22"/><path d="M34 32 C 48 10, 72 54, 86 32" stroke="#14a596"/><path d="M26 32h16M34 24v16M78 32h16" stroke="#f0901e"/></svg>
+  <!-- Rhine Lab mark: from Galaxy-2001/Rhine-Lab-Codex-Theme (MIT), see THIRD_PARTY_NOTICES.md -->
+  <svg class="logo rl-mark" width="180" height="82" viewBox="40 30 1030 472" role="img" aria-label="Rhine Lab"><g fill="currentColor"><path d="M552 266 L409.5219 134.4781 A186 186 0 1 0 409.5219 397.5219 L552 266 L695.4781 134.4781 A186 186 0 1 1 695.4781 397.5219 L552 266 Z" fill="none" stroke="currentColor" stroke-width="84" stroke-linejoin="round" stroke-dasharray="2449.0890 81" stroke-dashoffset="971.5530"/><path transform="translate(278 266)" d="M-79.5 -25.5h54v-54h51v54h54v51h-54v54h-51v-54h-54z"/><path transform="translate(827 266)" d="M-72 -25.5h144v51H-72z"/></g></svg>
   <div style="font:600 13px var(--mono);letter-spacing:.4em;color:var(--green2)">RHINE LAB · ACCESS</div>
   <div class="lines" id="bootLines"></div>
   <div class="prog"><i></i></div>
@@ -272,7 +276,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 <div class="shell">
   <aside class="rail">
     <div class="brand" id="brand">
-      <svg width="44" height="30" viewBox="0 0 44 30" fill="none" stroke-width="2.2" stroke-linecap="round"><g class="reel"><circle cx="11" cy="15" r="9" stroke="#5cb43c"/><path d="M11 9v12M5 15h12" stroke="#5cb43c" stroke-width="1.6"/></g><g class="reel"><circle cx="33" cy="15" r="9" stroke="#14a596"/><path d="M28 15h10" stroke="#14a596" stroke-width="1.6"/></g><path d="M11 24 H33" stroke="#f0901e"/></svg>
+      <svg class="rl-mark" width="48" height="22" viewBox="40 30 1030 472" role="img" aria-label="Rhine Lab"><g fill="currentColor"><path d="M552 266 L409.5219 134.4781 A186 186 0 1 0 409.5219 397.5219 L552 266 L695.4781 134.4781 A186 186 0 1 1 695.4781 397.5219 L552 266 Z" fill="none" stroke="currentColor" stroke-width="84" stroke-linejoin="round" stroke-dasharray="2449.0890 81" stroke-dashoffset="971.5530"/><path transform="translate(278 266)" d="M-79.5 -25.5h54v-54h51v54h54v51h-54v54h-51v-54h-54z"/><path transform="translate(827 266)" d="M-72 -25.5h144v51H-72z"/></g></svg>
       <div><b id="appTitle">Agent Token Meter</b><small>R.L. Telemetry Lab</small></div>
     </div>
     <nav id="nav">

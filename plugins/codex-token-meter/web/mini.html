@@ -15,8 +15,8 @@
   @keyframes scan { to { top:100%; } }
   .bar { display:flex; align-items:center; gap:8px; }
   .logo { flex:none; }
-  .reel { transform-origin:center; transform-box:fill-box; }
-  .dot.on ~ .logo .reel, .bar.live .reel { animation:spin 5s linear infinite; }
+  .logo { color:var(--fg); transition:color .4s; }
+  .bar.live .logo { color:var(--green2); }
   @keyframes spin { to { transform:rotate(360deg); } }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; }
   .dot.on { background:var(--green); box-shadow:0 0 0 3px rgba(92,180,60,.25); }
@@ -77,7 +77,8 @@
 <div id="app">
   <div class="bar" id="bar">
     <span class="dot" id="dot" title="实时连接"></span>
-    <svg class="logo" width="30" height="20" viewBox="0 0 44 30" fill="none" stroke-width="2.4" stroke-linecap="round"><g class="reel"><circle cx="11" cy="15" r="9" stroke="#5cb43c"/><path d="M11 9v12M5 15h12" stroke="#5cb43c" stroke-width="1.8"/></g><g class="reel"><circle cx="33" cy="15" r="9" stroke="#14a596"/><path d="M28 15h10" stroke="#14a596" stroke-width="1.8"/></g></svg>
+    <!-- Rhine Lab mark: from Galaxy-2001/Rhine-Lab-Codex-Theme (MIT), see THIRD_PARTY_NOTICES.md -->
+    <svg class="logo" width="36" height="17" viewBox="40 30 1030 472" role="img" aria-label="Rhine Lab"><g fill="currentColor"><path d="M552 266 L409.5219 134.4781 A186 186 0 1 0 409.5219 397.5219 L552 266 L695.4781 134.4781 A186 186 0 1 1 695.4781 397.5219 L552 266 Z" fill="none" stroke="currentColor" stroke-width="84" stroke-linejoin="round" stroke-dasharray="2449.0890 81" stroke-dashoffset="971.5530"/><path transform="translate(278 266)" d="M-79.5 -25.5h54v-54h51v54h54v51h-54v54h-51v-54h-54z"/><path transform="translate(827 266)" d="M-72 -25.5h144v51H-72z"/></g></svg>
     <select id="pick" title="选择要显示的会话"></select>
     <button id="pin" title="置顶悬浮在其他窗口 (Codex) 上方">置顶</button>
   </div>
