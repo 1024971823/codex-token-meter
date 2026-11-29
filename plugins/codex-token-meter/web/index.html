@@ -532,7 +532,9 @@ function agentCard(n) {
 }
 function renderSessions() {
   const keep = [...document.querySelectorAll('#v-sessions .slist, #v-sessions .topo')].map((el) => [el.scrollTop, el.scrollLeft]);
+  const ae = document.activeElement, focusSid = ae && ae.closest && ae.closest('#v-sessions') && ae.dataset.sid;
   renderSessionsInner();
+  if (focusSid) { const el = document.querySelector(`#v-sessions [data-sid="${CSS.escape(focusSid)}"]`); if (el) el.focus({ preventScroll: true }); }
   document.querySelectorAll('#v-sessions .slist, #v-sessions .topo').forEach((el, i) => { if (keep[i]) [el.scrollTop, el.scrollLeft] = keep[i]; });
 }
 function renderSessionsInner() {
