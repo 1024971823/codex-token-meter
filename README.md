@@ -1,6 +1,10 @@
-# Codex Token Meter
+# Agent Token Meter / Codex Token Meter
 
-实时查看 Codex 主 agent 和每个子 agent 的 token 用量和费用估算：输入、缓存输入、输出、推理 token、所用模型、每次请求增量和趋势。提供五种界面：
+实时查看 AI 编程助手主 agent 和每个子 agent 的 token 用量和费用估算：输入、缓存输入、输出、推理 token、所用模型、每次请求增量和趋势。支持 Codex、Claude Code、Antigravity 和 Devin（Devin 云端显示 ACU）。
+
+- **独立桌面软件 Agent Token Meter**：自动识别本机的各个工具，见下一节。
+
+Codex 插件另外提供五种界面：
 
 - **桌面版内嵌面板**（原型）：Codex 桌面版和 **ChatGPT 桌面版**（Work 模式 / 桌面版里的 Codex）里的一个小窗口——会话旁边的面板或侧边栏入口，自动显示当前对话，数据来自本地 MCP 服务，不走浏览器。见「桌面版内嵌面板」和「在 ChatGPT 桌面版里使用」。
 - **悬浮小窗**：约 360×480 的小页面，可置顶浮在 Codex 桌面版 / IDE / 终端上方，**自动跟随你正在使用的 Codex 会话**。
@@ -20,11 +24,35 @@
 | Devin 本地 | Devin for Terminal、Devin 桌面版的本地 agent | `~/.local/share/devin`、`%APPDATA%\devin`（或 `$DEVIN_DATA_DIR`） | 实验性：格式未公开，尽量读取会话、token 和 ACU |
 | Devin 云端 | 网页版、Slack、Devin 桌面版、API 发起的会话 | Devin API v3（需要服务用户 API 密钥 `cog_…`） | 每个会话的 ACU、状态、子会话、模型档位，可点开会话链接 |
 
-<img src="docs/desktop-app.png" width="720" alt="Agent Token Meter 桌面应用：顶部是各来源连接状态">
+<img src="docs/desktop-app.png" width="720" alt="Agent Token Meter 总览页：Token 总量、构成、吞吐时间线、模型排行">
 
 每个来源有一个状态：**活跃**（有最近会话）、**已连接**（找到数据目录）、**已安装**（找到命令或正在运行的桌面应用，但还没有数据）、**未发现**、**需要 API 密钥**、**错误**。同时检测正在运行的 Codex / Claude / Antigravity / Devin 桌面应用和命令行进程。
 
-**界面**：明日方舟「莱茵生命」风格（白/金属底色 + 绿/青/橙点缀、蜂巢动态背景、开场“访问验证”动画，可点击跳过；系统开启“减少动态效果”时自动关闭动画），分为 总览 / 会话与代理 / 模型 / 数据来源 四个页面，带环形图、吞吐时间线、模型排行和代理拓扑图，右下角可切换明暗主题。主窗口是仪表盘（顶部是各来源的连接状态，点一下只看这个来源）；托盘菜单里可以打开**置顶悬浮小窗**、看各来源状态、设置开机自启；关掉主窗口会缩到托盘。
+**界面**：明日方舟「莱茵生命」风格：白/金属底色 + 绿/青/橙点缀、蜂巢动态背景、扫描线。主窗口是仪表盘，左侧导航分四页：
+
+| 页面 | 内容 |
+|---|---|
+| 总览 | Token 总量和子代理占比环、Token 构成（新输入 / 缓存 / 输出 / 推理）、15 分钟吞吐时间线、模型排行、来源分布、运行中的代理 |
+| 会话与代理 | 会话列表（带趋势线）、会话合计 / 费用 / 子代理 / 请求数、代理拓扑图（圆点大小 = token，运行中的连线会流动）、每个代理的分段用量条 |
+| 模型 | 模型份额环、费用对比、每个模型的 token 构成和使用它的代理数 |
+| 数据来源 | 各来源的连接状态卡片（点一下只看这个来源）、Token 来源占比、会话数量 |
+
+- 顶部可以按来源筛选、选择会话时间范围（最近 30 分钟 ~ 全部会话）；所选页面、来源、会话和主题会记住。
+- 开场有仿「访问验证」动画，每个标签页只播一次，点击或按任意键跳过；网址加 `?noboot` 可直接跳过。
+- 数字滚动、token 变化时卡片闪烁；系统开启「减少动态效果」时自动关闭所有动画。
+- 左下角切换明暗主题。窗口宽度 ≤ 860px 时左侧导航变成顶部导航栏。
+- 会话卡片可以用 Tab 键聚焦、Enter / 空格选择。
+- 托盘菜单里可以打开**置顶悬浮小窗**、看各来源状态、设置开机自启；关掉主窗口会缩到托盘。
+
+| 会话与代理 | 模型 |
+|---|---|
+| <img src="docs/screenshots/sessions.png" alt="会话与代理页"> | <img src="docs/screenshots/models.png" alt="模型页"> |
+| **数据来源** | **暗色主题** |
+| <img src="docs/screenshots/sources.png" alt="数据来源页"> | <img src="docs/screenshots/sessions-dark.png" alt="暗色主题的会话与代理页"> |
+| **开场动画** | **窄窗口（顶部导航）** |
+| <img src="docs/screenshots/boot.png" alt="访问验证开场动画"> | <img src="docs/screenshots/narrow.png" alt="窄窗口布局" width="380"> |
+
+莱茵生命 ∞ 标志取自开源粉丝主题 [Galaxy-2001/Rhine-Lab-Codex-Theme](https://github.com/Galaxy-2001/Rhine-Lab-Codex-Theme)（MIT 许可），见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。「莱茵生命」「明日方舟」及相关标识归鹰角网络（Hypergryph）等权利人所有，本项目是非官方的粉丝风格工具，与其无关。
 
 **设置**：托盘 → 设置。可以开关每个来源；填 Devin API 密钥（app.devin.ai → Settings → Devin API → Service users），密钥用系统钥匙串（safeStorage）加密存在本机，只发给 `api.devin.ai`。也可以用环境变量 `DEVIN_API_KEY` / `DEVIN_ORG_ID`。
 
@@ -50,9 +78,11 @@ codex-token-meter --providers codex,claude   # 原命令也能用 --providers �
 
 Codex 插件（MCP 面板、状态栏、hook）保持只看 Codex，用法不变。
 
-<img src="docs/mini-window.png" width="320" alt="悬浮小窗">
+<img src="docs/mini-window.png" width="320" alt="悬浮小窗：当前会话的 token 构成环、四项 token 和每个代理的用量">
 
-不需要 API key，也不依赖第三方 npm 包（Node >= 18）。
+悬浮小窗：显示当前会话的总 token、最近增量、费用、输入 / 缓存 / 输出 / 推理四项和每个代理的分段用量条。
+
+命令行需要 Node >= 18。除了 Devin 云端需要 API 密钥，其他来源都不需要密钥。唯一的第三方依赖是可选的 `sql.js`，只在读取 Antigravity 时使用。
 
 ## 原理
 
@@ -73,7 +103,7 @@ fork 出的子 agent 会继承父线程历史，继承部分（`subagent_history
 
 ### 怎么算的
 
-按 OpenAI API 官方定价（美元 / 每百万 token）换算，定价日期 **2026-11-22**，来源：<https://platform.openai.com/docs/pricing>。
+按各厂商 API 官方定价（美元 / 每百万 token）换算，定价日期 **2026-11-22**：OpenAI（<https://platform.openai.com/docs/pricing>）、Anthropic Claude（<https://www.anthropic.com/pricing>，含 5 分钟缓存写入价）、Google Gemini（<https://ai.google.dev/gemini-api/docs/pricing>，按 ≤ 200k token 的提示价）。下表是 OpenAI 部分；Claude 和 Gemini 的价格见 `pricing.js`。
 
 | 模型 | 输入 | 缓存输入 | 输出 |
 | --- | --- | --- | --- |
@@ -96,7 +126,7 @@ fork 出的子 agent 会继承父线程历史，继承部分（`subagent_history
 
 ### 这只是估算，不是账单
 
-- 定价会变，模型会退役：内置定价表是 2026-11-22 的快照，实际账单以 OpenAI 为准。Codex 订阅（ChatGPT / Codex 订阅价）和 API 按量价是两回事，这里按 API 定价估算。
+- 定价会变，模型会退役：内置定价表是 2026-11-22 的快照，实际账单以各厂商为准。订阅制（ChatGPT / Codex、Claude 订阅等）和 API 按量价是两回事，这里按 API 定价估算。
 - 不含批量（Batch）折扣、区域附加费、工具调用等其他费用。
 
 ### 自定义定价
@@ -187,7 +217,7 @@ node plugins/codex-token-meter/bin/codex-token-meter.js mini
 
 **手动测试步骤（在你的桌面版上）**：
 
-1. 更新插件到 0.3.0（或切到 `feat/desktop-panel` 分支），重启 Codex 桌面版，确认插件已加载。
+1. 安装或更新插件到最新版，重启 Codex 桌面版，确认插件已加载。
 2. 在 Codex 桌面版里开一个会话，先发一条消息产生 token 用量。
 3. 找侧边栏的 Token Meter 入口打开面板；再在会话里找面板入口打开一次。确认两种入口都能打开同一张面板。
 4. 面板应显示：总 token、费用估算、输入 / 缓存 / 输出 / 推理四格、主 agent + 子 agent 列表（每个带模型和费用）。
@@ -233,12 +263,14 @@ npm test                 # node:test，含真实 Codex rollout 作为 fixture
 npm run mock             # 本地 mock Responses API（:18080），用于无 key 生成父子 agent 会话
 ```
 
+仪表盘是单个文件 `plugins/codex-token-meter/web/index.html`（CSS / HTML / JS 内联，无构建步骤），悬浮小窗是 `web/mini.html`；两者都只消费 `/api/events` 的 SSE 快照。
+
 mock 用法：在 `$CODEX_HOME/config.toml` 中配置 `model_provider = "mock"`，`base_url = "http://127.0.0.1:18080/v1"`，然后 `codex exec "SPAWN_TEST"` 会生成一个主 agent 和两个子 agent（explorer / worker），子 agent 会多轮请求，便于观察实时变化。`MOCK_CHILD_DELAY_MS`、`MOCK_CHILD_STEPS` 可调节节奏。
 
 ## 限制
 
 - **独立桌面软件**：Antigravity 需要 SQLite（桌面应用自带；命令行需要 Node >= 22.13 或已安装可选依赖 `sql.js`）。Devin 本地会话的文件格式没有公开文档，读取是尽力而为，没有在真实登录的 Devin CLI 上验证过。Devin 云端只有 ACU，没有 token。macOS / Windows 安装包由 CI 构建，未在真机上测试过。Claude / Gemini 定价按官方 API 价，订阅制不按此计费。
 
-- 费用是按 OpenAI API 定价的估算，不是账单；定价以 <https://platform.openai.com/docs/pricing> 为准，内置定价表见「费用估算」。
+- 费用是按各厂商 API 定价的估算，不是账单；以各厂商官网为准，内置定价表见「费用估算」。
 - 只读取本机 rollout 文件；网页服务默认只监听 127.0.0.1。
 - 桌面版内嵌面板是原型，**未在真实 Codex 桌面版 / ChatGPT 桌面版里验证过**（见「桌面版内嵌面板」的手动测试步骤）；入口打开的应用按规范是全屏页，不是置顶悬浮窗。
