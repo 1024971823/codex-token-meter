@@ -80,7 +80,21 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 .g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g-3{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 @media (max-width:1180px){.g-hero,.g-2,.g-3{grid-template-columns:1fr}}
-@media (max-width:860px){.shell{grid-template-columns:1fr}.rail{display:none}.top,.views{padding-left:18px;padding-right:18px}}
+@media (max-width:860px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .rail{flex-direction:row;align-items:center;gap:12px;padding:8px 14px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .brand b,.brand small{display:none}
+  nav{flex-direction:row}
+  nav .ind{display:none}
+  nav button{height:38px;padding:0 12px;gap:8px;white-space:nowrap}
+  nav button.on{background:var(--plate2);box-shadow:var(--shadow)}
+  nav button .code{display:none}
+  .rail .grow{display:none}
+  .status{display:flex;align-items:center;gap:10px;margin-left:auto;padding:0;border:0;background:none;box-shadow:none}
+  .status #home{display:none}
+  .status .row{white-space:nowrap}
+  .top,.views{padding-left:18px;padding-right:18px}
+}
 .plate{position:relative;background:var(--plate);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:22px 24px;min-width:0;overflow:hidden}
 .plate::after{content:"";position:absolute;right:18px;top:0;width:54px;height:4px;border-radius:0 0 4px 4px;background:linear-gradient(90deg,var(--green),var(--teal))}
 .plate.o::after{background:linear-gradient(90deg,var(--orange),var(--amber))}
@@ -142,6 +156,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 .sess{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
 @media (max-width:1100px){.sess{grid-template-columns:1fr}}
 .slist{display:grid;gap:10px;position:sticky;top:0;max-height:calc(100vh - 150px);overflow:auto;padding:2px 4px 2px 2px}
+.si:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .si{position:relative;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--plate);backdrop-filter:blur(10px);cursor:pointer;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
 .si:hover{transform:translateX(3px)}
 .si.on{border-color:var(--green);box-shadow:0 10px 26px -18px var(--green),var(--shadow)}
@@ -380,8 +395,7 @@ function donut(k, segs, size = 170, stroke = 22) {
   }).join('') : '';
   return `<svg class="donut" viewBox="0 0 ${size} ${size}" style="width:${size}px;max-width:100%;height:auto;aspect-ratio:1"><circle cx="${size/2}" cy="${size/2}" r="${r}" stroke="var(--metal)" stroke-width="${stroke}" fill="none"/>${arcs}</svg>`;
 }
-function legend(segs) {
-  const sum = segs.reduce((a, s) => a + s.v, 0);
+function legend(segs, sum = segs.reduce((a, s) => a + s.v, 0)) {
   return `<div class="legend">${segs.map((s) => `<div class="li"><i style="background:${s.c}"></i><span>${esc(s.l)}</span><span class="n">${fmt(s.v)}</span><span class="p">${pct(s.v, sum)}%</span></div>`).join('')}</div>`;
 }
 function spark(history, w = 110, h = 28, color = '#5cb43c') {
@@ -396,7 +410,7 @@ function spark(history, w = 110, h = 28, color = '#5cb43c') {
 // Token throughput over time, from every agent's cumulative history.
 function timeline(roots) {
   const ev = [];
-  walkAll(roots, (n) => { const h = n.history || []; for (let i = 1; i < h.length; i++) { const d = h[i][1] - h[i-1][1]; if (d > 0) ev.push([h[i][0], d, n.provider]); } });
+  walkAll(roots, (n) => { const h = n.history || []; const whole = n.requests === h.length; for (let i = whole ? 0 : 1; i < h.length; i++) { const p = i ? h[i-1][1] : 0, d = h[i][1] < p ? h[i][1] : h[i][1] - p; if (d > 0) ev.push([h[i][0], d, n.provider]); } });
   if (!ev.length) return { html: '<div class="empty">还没有请求记录。</div>', label: '' };
   const now = Date.now(), latest = Math.max(...ev.map((e) => e[0]));
   const spans = [[15, '近 15 分钟'], [60, '近 1 小时'], [360, '近 6 小时'], [1440, '近 24 小时'], [10080, '近 7 天']];
@@ -513,11 +527,16 @@ function agentCard(n) {
   </div>`;
 }
 function renderSessions() {
+  const keep = [...document.querySelectorAll('#v-sessions .slist, #v-sessions .topo')].map((el) => [el.scrollTop, el.scrollLeft]);
+  renderSessionsInner();
+  document.querySelectorAll('#v-sessions .slist, #v-sessions .topo').forEach((el, i) => { if (keep[i]) [el.scrollTop, el.scrollLeft] = keep[i]; });
+}
+function renderSessionsInner() {
   const ss = visibleSessions();
   if (!ss.length) { $('v-sessions').innerHTML = `<div class="plate"><div class="empty">还没有会话。${state.providers ? '运行 Codex / Claude Code / Antigravity / Devin' : '运行 codex'} 后这里会实时显示。</div></div>`; return; }
   let s = ss.find((x) => x.id === selSession) || ss[0];
   const list = ss.map((x) => { let run = false; walkAll([x], (n) => { if (n.status === 'running') run = true; });
-    return `<div class="si ${x === s ? 'on' : ''}" data-sid="${esc(x.id)}"><div class="h">${x.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[x.provider]}">${PICON[x.provider]}</span>` : ''}<span class="t">${esc(label(x))}</span><span class="sl ${run ? 'running' : esc(x.status)}"></span></div>
+    return `<div class="si ${x === s ? 'on' : ''}" data-sid="${esc(x.id)}" tabindex="0" role="button" aria-pressed="${x === s}"><div class="h">${x.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[x.provider]}">${PICON[x.provider]}</span>` : ''}<span class="t">${esc(label(x))}</span><span class="sl ${run ? 'running' : esc(x.status)}"></span></div>
       <div class="meta">${esc(x.id.slice(-12))} · ${subCount(x)} 个子代理 · ${ago(x.lastActive)}</div>
       <div class="b"><div><div class="v">${x.provider === 'devin-cloud' ? fmtAcu(x.subtreeAcus) : fmt(x.subtreeUsage.total)}</div><small>${nodeCost(x, true)}</small></div>${spark(x.history, 96, 26)}</div></div>`; }).join('');
   const u = s.subtreeUsage, agents = []; walkAll([s], (n) => agents.push(n));
@@ -541,7 +560,7 @@ function renderModels() {
   if (!ms.length) { $('v-models').innerHTML = '<div class="plate"><div class="empty">暂无模型数据</div></div>'; return; }
   const segs = ms.map(([m, u], i) => ({ l: m, c: MCOLORS[i % MCOLORS.length], v: u.total }));
   const agentsBy = {}; walkAll(allSessions(), (n) => { Object.keys(n.byModel || {}).forEach((m) => { agentsBy[m] = (agentsBy[m] || 0) + 1; }); });
-  $('v-models').innerHTML = `<div class="grid g-hero"><div class="plate"><div class="ph"><h3>模型份额</h3><span class="code">MODEL SHARE</span><span class="aside">${ms.length} 个模型</span></div><div class="donutwrap" style="grid-template-columns:200px 1fr">${donut('ms', segs, 200, 26)}${legend(segs.slice(0, 8))}</div></div>
+  $('v-models').innerHTML = `<div class="grid g-hero"><div class="plate"><div class="ph"><h3>模型份额</h3><span class="code">MODEL SHARE</span><span class="aside">${ms.length} 个模型</span></div><div class="donutwrap" style="grid-template-columns:200px 1fr">${donut('ms', segs, 200, 26)}${legend(segs.slice(0, 8), segs.reduce((x, s) => x + s.v, 0))}</div></div>
     <div class="plate o"><div class="ph"><h3>费用对比</h3><span class="code">COST</span></div><div class="hbar">${(() => { const cm = Math.max(1e-9, ...ms.map(([, u]) => u.cost || 0)); return ms.slice(0, 7).map(([m, u], i) => `<div class="hb"><div class="t"><b>${esc(m)}</b><span>${costCell(u.cost, u.priced)}</span></div><div class="track thin"><i style="background:${MCOLORS[i % MCOLORS.length]}" data-k="mc:${esc(m)}" data-w="${((u.cost || 0) / cm * 100).toFixed(1)}"></i></div></div>`).join(''); })()}</div></div></div>
     <div class="models">${ms.map(([m, u], i) => `<div class="plate ${i % 2 ? 'o' : ''}"><div class="ph"><span class="badge" style="background:${MCOLORS[i % MCOLORS.length]}">M-${String(i + 1).padStart(2, '0')}</span><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m)}</h3></div>
       <div class="tot" style="display:flex;justify-content:space-between;align-items:baseline"><span class="big" style="font-size:30px">${num('m:' + m, u.total)}</span><span class="note">${pct(u.total, T.all.total)}% · ${costCell(u.cost, u.priced)}</span></div>
@@ -619,6 +638,9 @@ $('views').onclick = (e) => {
     const card = document.getElementById('ag-' + g.dataset.goto);
     if (card) { card.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); card.classList.add('hl'); setTimeout(() => card.classList.remove('hl'), 1600); }
   }
+};
+$('views').onkeydown = (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-sid]')) { e.preventDefault(); const id = e.target.dataset.sid; e.target.click(); const el = document.querySelector(`#v-sessions [data-sid="${CSS.escape(id)}"]`); if (el) el.focus(); }
 };
 const winSel = $('activeWindow');
 winSel.value = localStorage.getItem('ctm.activeWindow') ?? '30';
