@@ -65,7 +65,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 .working{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--green2);background:rgba(92,180,60,.12);border:1px solid rgba(92,180,60,.3);padding:5px 12px;border-radius:999px}
 [data-theme=dark] .working{color:var(--green)}
 .working .pulse{width:8px;height:8px;border-radius:50%;background:var(--green);animation:beat 1.2s infinite}
-.views{position:relative;flex:1;overflow:auto;padding:6px 34px 40px;scroll-behavior:smooth}
+.views{position:relative;flex:1;min-height:0;overflow:auto;padding:6px 34px 40px;scroll-behavior:smooth}
 .view{display:none}
 .view.on{display:block}
 .view.enter{animation:viewIn .55s var(--ease) both}
@@ -92,6 +92,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
   .status #home{display:none}
   .status .row{white-space:nowrap}
   .top,.views{padding-left:18px;padding-right:18px}
+  .main{height:auto;min-height:0}
 }
 .plate{position:relative;background:var(--plate);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:22px 24px;min-width:0;overflow:hidden}
 .plate::after{content:"";position:absolute;right:18px;top:0;width:54px;height:4px;border-radius:0 0 4px 4px;background:linear-gradient(90deg,var(--green),var(--teal))}
