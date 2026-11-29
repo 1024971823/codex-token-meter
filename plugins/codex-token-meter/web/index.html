@@ -1,252 +1,696 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Codex Token Meter</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Token Meter · Rhine Lab</title>
 <style>
-  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --fg:#e6edf3; --dim:#8b949e; --accent:#58a6ff; --green:#3fb950; --yellow:#d29922; --red:#f85149; --purple:#bc8cff; --cyan:#39c5cf; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
-  header { display:flex; align-items:center; gap:12px; padding:14px 22px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--bg); z-index:2; }
-  header h1 { font-size:17px; margin:0; }
-  .live { display:inline-flex; align-items:center; gap:6px; color:var(--dim); font-size:12px; }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--red); }
-  .dot.on { background:var(--green); box-shadow:0 0 6px var(--green); }
-  header .spacer { flex:1; }
-  header label { color:var(--dim); font-size:12px; display:flex; gap:6px; align-items:center; }
-  main { padding:18px 22px 40px; max-width:1500px; margin:0 auto; }
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:14px; }
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
-  .card .k { color:var(--dim); font-size:12px; }
-  .card .v { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:2px; }
-  .card .s { color:var(--dim); font-size:12px; margin-top:2px; font-variant-numeric:tabular-nums; }
-  .models { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
-  .chip { background:var(--panel); border:1px solid var(--border); border-radius:999px; padding:3px 10px; font-size:12px; }
-  .chip b { color:var(--yellow); font-weight:600; margin-right:6px; }
-  .session { background:var(--panel); border:1px solid var(--border); border-radius:10px; margin-bottom:16px; overflow:hidden; }
-  .session-head { display:flex; flex-wrap:wrap; gap:14px; align-items:baseline; padding:10px 14px; border-bottom:1px solid var(--border); }
-  .session-head .title { font-weight:600; }
-  .session-head .meta { color:var(--dim); font-size:12px; }
-  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; table-layout:fixed; }
-  th:nth-child(1) { width:16%; } th:nth-child(2) { width:7%; } th:nth-child(3) { width:12%; } th:nth-child(4) { width:6%; } th:nth-child(14) { width:7%; }
-  th, td { padding:7px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid #21262d; }
-  th { color:var(--dim); font-weight:500; font-size:12px; background:#11161d; }
-  th:nth-child(-n+4), td:nth-child(-n+4) { text-align:left; }
-  tr:last-child td { border-bottom:none; }
-  .agent { font-weight:600; }
-  .agent.sub { color:var(--cyan); }
-  .tree { color:var(--border); font-family:ui-monospace,monospace; white-space:pre; }
-  .id { color:var(--dim); font-size:11px; margin-left:6px; font-family:ui-monospace,monospace; }
-  .role { color:var(--purple); }
-  .model { color:var(--yellow); }
-  .st { font-size:12px; }
-  .st.running { color:var(--green); } .st.done { color:var(--dim); } .st.aborted { color:var(--yellow); } .st.error { color:var(--red); } .st.idle { color:var(--dim); }
-  .total { font-weight:600; }
-  .flash { animation:flash 1.6s ease-out; }
-  @keyframes flash { 0% { background:rgba(63,185,80,.45); } 100% { background:transparent; } }
-  .delta { color:var(--green); font-size:12px; }
-  .bar { height:6px; background:#21262d; border-radius:3px; overflow:hidden; width:70px; display:inline-block; vertical-align:middle; margin-left:6px; }
-  .bar i { display:block; height:100%; background:var(--accent); }
-  .bar i.working {
-    background-image: linear-gradient(45deg, rgba(255,255,255,.35) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.35) 50%, rgba(255,255,255,.35) 75%, transparent 75%);
-    background-size: 14px 14px;
-    animation: stripes .7s linear infinite;
-    box-shadow: 0 0 6px var(--accent);
-  }
-  @keyframes stripes { to { background-position: 14px 0; } }
-  .st.running { animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.4; } }
-  .working-badge { display:inline-flex; align-items:center; gap:6px; color:var(--green); font-size:12px; border:1px solid var(--green); border-radius:999px; padding:2px 10px; }
-  .working-badge .spin { display:inline-block; animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  select { background:var(--panel); color:var(--fg); border:1px solid var(--border); border-radius:6px; font-size:12px; padding:2px 6px; }
-  @media (prefers-reduced-motion: reduce) {
-    .bar i.working, .st.running, .working-badge .spin, .flash { animation:none; }
-  }
-  svg.spark { vertical-align:middle; }
-  .empty { color:var(--dim); text-align:center; padding:60px 0; }
-  .foot { color:var(--dim); font-size:12px; padding:8px 14px; border-top:1px solid var(--border); }
-  .providers { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
-  .prov { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:7px 12px; cursor:pointer; font-size:12px; }
-  .prov.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
-  .prov b { font-size:13px; }
-  .prov .pd { width:8px; height:8px; border-radius:50%; background:var(--dim); }
-  .prov.active .pd { background:var(--green); box-shadow:0 0 6px var(--green); }
-  .prov.connected .pd { background:var(--accent); }
-  .prov.installed .pd, .prov.connecting .pd, .prov.detecting .pd { background:var(--yellow); }
-  .prov.needs-key .pd, .prov.error .pd { background:var(--red); }
-  .prov.not-found { opacity:.55; }
-  .prov .ps { color:var(--dim); }
-  .badge { font-size:11px; border-radius:999px; padding:1px 8px; border:1px solid var(--border); color:var(--dim); }
-  .badge.codex { color:#10a37f; border-color:#10a37f; } .badge.claude { color:#d97757; border-color:#d97757; }
-  .badge.antigravity { color:#4285f4; border-color:#4285f4; } .badge.devin-local, .badge.devin-cloud { color:var(--purple); border-color:var(--purple); }
-  .st.waiting { color:var(--yellow); }
-  a { color:var(--accent); }
+:root{
+  --bg:#eaeef0;--bg2:#f6f8f9;--plate:rgba(255,255,255,.82);--plate2:#ffffff;--metal:#d6dde1;--line:rgba(24,40,46,.11);--line2:rgba(24,40,46,.2);
+  --ink:#172328;--ink2:#3c4c53;--muted:#77878e;--green:#5cb43c;--green2:#2e8a4f;--orange:#f0901e;--teal:#14a596;--red:#df454a;--amber:#e8b21c;--blue:#3d86e8;--violet:#7f68e6;
+  --glow:rgba(92,180,60,.28);--shadow:0 1px 0 rgba(255,255,255,.9) inset,0 10px 30px -18px rgba(20,40,40,.45),0 2px 6px -3px rgba(20,40,40,.18);
+  --r:18px;--mono:"JetBrains Mono","SFMono-Regular","Cascadia Mono",Consolas,monospace;
+  --ui:"Bahnschrift","DIN Alternate","Barlow","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  --ease:cubic-bezier(.22,.8,.24,1);
+}
+[data-theme=dark]{
+  --bg:#0d1417;--bg2:#121b1f;--plate:rgba(22,33,38,.78);--plate2:#18242a;--metal:#26353c;--line:rgba(190,220,215,.09);--line2:rgba(190,220,215,.18);
+  --ink:#e3eeee;--ink2:#b5c6c8;--muted:#7d9196;--glow:rgba(92,180,60,.35);
+  --shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 34px -20px rgba(0,0,0,.8);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 700px at 85% -10%,rgba(92,180,60,.12),transparent 60%),radial-gradient(900px 600px at -10% 110%,rgba(20,165,150,.12),transparent 60%),var(--bg);color:var(--ink);font:14px/1.5 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.shell{position:relative;z-index:1;display:grid;grid-template-columns:232px 1fr;height:100vh}
+/* rail */
+.rail{display:flex;flex-direction:column;gap:22px;padding:22px 16px;background:linear-gradient(180deg,var(--plate),rgba(255,255,255,.35));backdrop-filter:blur(14px);border-right:1px solid var(--line)}
+[data-theme=dark] .rail{background:linear-gradient(180deg,var(--plate),rgba(12,20,23,.4))}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 6px}
+.brand svg{flex:none}
+.brand b{display:block;font-size:15px;letter-spacing:.04em}
+.brand small{display:block;font:10px/1.3 var(--mono);color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+.reel{transform-origin:center;transform-box:fill-box}
+.live-on .reel{animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+nav{position:relative;display:flex;flex-direction:column;gap:4px}
+nav .ind{position:absolute;left:0;right:0;top:0;height:46px;border-radius:14px;background:var(--plate2);box-shadow:var(--shadow);transition:transform .45s var(--ease);z-index:0}
+nav .ind::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--green)}
+nav button{position:relative;z-index:1;display:flex;align-items:center;gap:12px;height:46px;padding:0 14px;border:0;background:none;color:var(--ink2);font:inherit;font-size:14px;cursor:pointer;border-radius:14px;text-align:left;transition:color .25s}
+nav button:hover{color:var(--ink)}
+nav button.on{color:var(--ink);font-weight:600}
+nav button svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6}
+nav button .code{margin-left:auto;font:10px var(--mono);color:var(--muted);letter-spacing:.08em}
+.rail .grow{flex:1}
+.status{border:1px solid var(--line);border-radius:14px;padding:12px;font-size:12px;color:var(--muted);display:grid;gap:8px;background:var(--plate)}
+.status .row{display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(223,69,74,.15)}
+.dot.on{background:var(--green);box-shadow:0 0 0 3px var(--glow);animation:beat 2s ease-in-out infinite}
+@keyframes beat{50%{box-shadow:0 0 0 6px rgba(92,180,60,.05)}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:11px;border:1px solid var(--line2);background:var(--plate2);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;transition:transform .2s var(--ease),box-shadow .2s,border-color .2s}
+.btn:hover{transform:translateY(-1px);border-color:var(--green);box-shadow:0 6px 16px -10px var(--green)}
+.btn.primary{background:linear-gradient(135deg,var(--green),var(--green2));color:#fff;border-color:transparent}
+.btns{display:grid;grid-template-columns:1fr auto;gap:8px}
+/* main */
+.main{display:flex;flex-direction:column;min-width:0;height:100vh}
+.top{display:flex;align-items:center;gap:16px;padding:18px 34px 14px;flex-wrap:wrap}
+.crumb{font:11px var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.crumb b{color:var(--green2)}
+[data-theme=dark] .crumb b{color:var(--green)}
+.top h1{margin:2px 0 0;font-size:24px;font-weight:600;letter-spacing:.02em}
+.top .spacer{flex:1}
+.seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--plate);border:1px solid var(--line);flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--ink2);font:inherit;font-size:12.5px;padding:6px 12px;border-radius:10px;cursor:pointer;display:flex;gap:6px;align-items:center;transition:background .25s,color .25s}
+.seg button.on{background:var(--plate2);color:var(--ink);box-shadow:var(--shadow)}
+.seg button i{width:7px;height:7px;border-radius:50%}
+select{height:34px;border-radius:11px;border:1px solid var(--line2);background:var(--plate2);color:var(--ink);font:inherit;font-size:13px;padding:0 10px}
+.working{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--green2);background:rgba(92,180,60,.12);border:1px solid rgba(92,180,60,.3);padding:5px 12px;border-radius:999px}
+[data-theme=dark] .working{color:var(--green)}
+.working .pulse{width:8px;height:8px;border-radius:50%;background:var(--green);animation:beat 1.2s infinite}
+.views{position:relative;flex:1;overflow:auto;padding:6px 34px 40px;scroll-behavior:smooth}
+.view{display:none}
+.view.on{display:block}
+.view.enter{animation:viewIn .55s var(--ease) both}
+@keyframes viewIn{from{opacity:0;transform:translateY(14px) scale(.99);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.view.enter .plate,.view.enter .si,.view.enter .ag{animation:plateIn .6s var(--ease) both}
+.view.enter .plate:nth-child(2),.view.enter .ag:nth-child(2),.view.enter .si:nth-child(2){animation-delay:.06s}.view.enter .plate:nth-child(3),.view.enter .ag:nth-child(3),.view.enter .si:nth-child(3){animation-delay:.12s}.view.enter .plate:nth-child(n+4),.view.enter .ag:nth-child(n+4),.view.enter .si:nth-child(n+4){animation-delay:.18s}
+@keyframes plateIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.grid{display:grid;gap:22px;margin-bottom:22px}
+.g-hero{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g-3{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media (max-width:1180px){.g-hero,.g-2,.g-3{grid-template-columns:1fr}}
+@media (max-width:860px){.shell{grid-template-columns:1fr}.rail{display:none}.top,.views{padding-left:18px;padding-right:18px}}
+.plate{position:relative;background:var(--plate);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:22px 24px;min-width:0;overflow:hidden}
+.plate::after{content:"";position:absolute;right:18px;top:0;width:54px;height:4px;border-radius:0 0 4px 4px;background:linear-gradient(90deg,var(--green),var(--teal))}
+.plate.o::after{background:linear-gradient(90deg,var(--orange),var(--amber))}
+.plate.r::after{background:linear-gradient(90deg,var(--red),var(--orange))}
+.ph{display:flex;align-items:baseline;gap:10px;margin-bottom:16px}
+.ph h3{margin:0;font-size:15px;font-weight:600}
+.ph .code{font:10.5px var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.ph .aside{margin-left:auto;font-size:12px;color:var(--muted)}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center}
+.ring{position:relative;width:188px;height:188px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring .c b{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+.ring .c span{font-size:11.5px;color:var(--muted)}
+.orbit{transform-origin:94px 94px;animation:spin 18s linear infinite}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.kpi{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:linear-gradient(160deg,var(--plate2),transparent)}
+.kpi .k{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.kpi .k i{width:8px;height:8px;border-radius:2px}
+.kpi .v{font-size:22px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .s{font-size:11.5px;color:var(--muted);margin-top:2px}
+.big{font-size:44px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.1}
+.legend{display:grid;gap:10px}
+.legend .li{display:grid;grid-template-columns:10px minmax(40px,1fr) auto auto;gap:10px;align-items:center;font-size:13px}
+.legend .li span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.legend .li i{width:10px;height:10px;border-radius:3px}
+.legend .li .n{font-variant-numeric:tabular-nums;font-weight:600}
+.legend .li .p{color:var(--muted);font-size:12px;width:44px;text-align:right}
+.donutwrap{display:grid;grid-template-columns:170px 1fr;gap:24px;align-items:center}
+.donut{transform:rotate(-90deg);display:block}
+.donut circle{fill:none;transition:stroke-dasharray .9s var(--ease),stroke-dashoffset .9s var(--ease)}
+.hbar{display:grid;gap:14px}
+.hb .t{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px}
+.hb .t span{color:var(--muted);font-size:12px;white-space:nowrap}
+.hb .t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{height:10px;border-radius:6px;background:var(--metal);overflow:hidden;display:flex}
+.track>i{display:block;height:100%;transition:width .9s var(--ease)}
+.track.thin{height:6px}
+.chart{width:100%;height:220px;display:block}
+.chart .grid-l{stroke:var(--line);stroke-width:1}
+.chart text{fill:var(--muted);font:10.5px var(--mono)}
+.empty{padding:40px 10px;text-align:center;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--plate2);font-size:12.5px}
+.chip i{width:7px;height:7px;border-radius:50%}
+.badge{display:inline-flex;align-items:center;gap:6px;font:600 10.5px var(--mono);letter-spacing:.06em;padding:3px 8px;border-radius:7px;color:#fff;text-transform:uppercase;white-space:nowrap}
+.running-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.rcard{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--plate2);cursor:pointer;transition:transform .25s var(--ease),border-color .25s}
+.rcard:hover{transform:translateY(-2px);border-color:var(--green)}
+.rcard .n{display:flex;align-items:center;gap:8px;font-weight:600}
+.rcard .m{font:11.5px var(--mono);color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcard .v{margin-top:6px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+/* status lights */
+.sl{width:9px;height:9px;border-radius:50%;flex:none;background:var(--muted)}
+.sl.running{background:var(--green);box-shadow:0 0 0 0 var(--glow);animation:ping 1.6s infinite}
+.sl.done{background:var(--teal)}.sl.waiting{background:var(--amber)}.sl.error{background:var(--red)}.sl.aborted{background:var(--orange)}.sl.idle{background:var(--metal);border:1px solid var(--line2)}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(92,180,60,.55)}100%{box-shadow:0 0 0 9px rgba(92,180,60,0)}}
+/* sessions */
+.sess{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:1100px){.sess{grid-template-columns:1fr}}
+.slist{display:grid;gap:10px;position:sticky;top:0;max-height:calc(100vh - 150px);overflow:auto;padding:2px 4px 2px 2px}
+.si{position:relative;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--plate);backdrop-filter:blur(10px);cursor:pointer;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
+.si:hover{transform:translateX(3px)}
+.si.on{border-color:var(--green);box-shadow:0 10px 26px -18px var(--green),var(--shadow)}
+.si.on::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:4px;border-radius:0 4px 4px 0;background:var(--green)}
+.si .h{display:flex;gap:8px;align-items:center}
+.si .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.si .b{display:flex;justify-content:space-between;align-items:end;margin-top:8px}
+.si .b .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.si .b small{color:var(--muted);font-size:11.5px}
+.si .meta{font:11px var(--mono);color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.detail{display:grid;gap:22px;min-width:0}
+.dh{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.dh h2{margin:0;font-size:20px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.dh a{color:inherit}
+.dmeta{font:11.5px var(--mono);color:var(--muted);margin-top:6px;word-break:break-all}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:center;margin-top:18px}
+@media (max-width:1180px){.dgrid{grid-template-columns:1fr}}
+.kpirow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.donutwrap.compact{grid-template-columns:120px 1fr;gap:16px}
+.topo{overflow:auto}
+.topo svg{display:block}
+.topo .link{fill:none;stroke:var(--line2);stroke-width:2}
+.topo .link.flow{stroke:var(--green);stroke-dasharray:6 8;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+.topo .node{cursor:pointer}
+.topo .node circle.core{transition:r .6s var(--ease)}
+.topo .node:hover circle.halo{opacity:.35}
+.topo text{font:12px var(--ui);fill:var(--ink)}
+.topo text.sub{font:10.5px var(--mono);fill:var(--muted)}
+.agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.ag{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--plate2);transition:border-color .4s,box-shadow .4s}
+.ag.hl{border-color:var(--green);box-shadow:0 0 0 4px var(--glow)}
+.ag.flash{animation:flash 1.2s var(--ease)}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(240,144,30,.5);border-color:var(--orange)}100%{box-shadow:0 0 0 14px rgba(240,144,30,0)}}
+.ag .h{display:flex;align-items:center;gap:8px}
+.ag .h b{font-size:14.5px}
+.ag .h .role{font-size:11px;color:var(--muted);border:1px solid var(--line2);border-radius:6px;padding:0 6px}
+.ag .h .delta{margin-left:auto;font:600 12px var(--mono);color:var(--orange)}
+.ag .m{font:11.5px var(--mono);color:var(--muted);margin:4px 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag .tot{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.ag .tot b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.ag .tot span{font-size:12px;color:var(--muted)}
+.ag .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.ag .nums div{font-size:11px;color:var(--muted)}
+.ag .nums b{display:block;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ag .ft{display:flex;align-items:center;gap:12px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line2);font-size:11.5px;color:var(--muted)}
+.ag .ft .ctx{flex:1;display:flex;align-items:center;gap:8px}
+.ag .ft .ctx .track{flex:1}
+.spark{display:block}
+/* sources */
+.provs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.pv{cursor:pointer;transition:transform .3s var(--ease),border-color .3s}
+.pv:hover{transform:translateY(-3px)}
+.pv.sel{border-color:var(--green)}
+.pv .st{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:4px 10px;border-radius:999px;background:var(--metal);color:var(--ink2)}
+.pv.active .st,.pv.connected .st{background:rgba(92,180,60,.14);color:var(--green2)}
+[data-theme=dark] .pv.active .st,[data-theme=dark] .pv.connected .st{color:var(--green)}
+.pv.error .st{background:rgba(223,69,74,.14);color:var(--red)}
+.pv.needs-key .st{background:rgba(240,144,30,.15);color:var(--orange)}
+.pv .big{font-size:30px;margin:14px 0 2px}
+.pv .paths{font:11px var(--mono);color:var(--muted);margin-top:12px;word-break:break-all;display:grid;gap:2px}
+.icon{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:#fff;font:700 15px var(--mono)}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+.models{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+/* boot */
+#boot{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(800px 500px at 50% 45%,#ffffff,#e4e9ec);transition:opacity .7s var(--ease),filter .7s;cursor:pointer}
+[data-theme=dark] #boot{background:radial-gradient(800px 500px at 50% 45%,#17252b,#091013)}
+#boot.out{opacity:0;filter:blur(8px);pointer-events:none}
+#boot .box{width:min(520px,86vw);display:grid;gap:18px;justify-items:center}
+#boot .logo path,#boot .logo circle{stroke-dasharray:400;stroke-dashoffset:400;animation:draw 1.4s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+#boot .lines{width:100%;font:12.5px/1.9 var(--mono);color:var(--ink2);min-height:110px}
+#boot .lines div{opacity:0;animation:typeIn .35s var(--ease) forwards}
+#boot .lines b{color:var(--green2)}
+@keyframes typeIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+#boot .prog{width:100%;height:3px;background:var(--metal);border-radius:3px;overflow:hidden}
+#boot .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--teal),var(--orange));animation:prog 2.4s var(--ease) forwards}
+@keyframes prog{to{width:100%}}
+#boot .skip{font-size:11px;color:var(--muted)}
+.scan{position:fixed;left:0;right:0;height:120px;top:-120px;z-index:2;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(92,180,60,.06),transparent);animation:scan 9s linear infinite}
+@keyframes scan{to{top:100%}}
+.foot{font-size:11.5px;color:var(--muted);margin-top:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.scan{display:none}}
+.plate{container-type:inline-size}
+@container (max-width:440px){
+  .donutwrap{grid-template-columns:120px 1fr;gap:14px}
+  .legend .li{gap:6px;font-size:12px}
+  .legend .li .p{width:auto}
+}
+@container (max-width:300px){
+  .donutwrap{grid-template-columns:1fr;justify-items:center}
+  .donutwrap .legend{width:100%}
+}
+@container (max-width:820px){
+  .dgrid{grid-template-columns:1fr}
+  .kpirow{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container (max-width:600px){
+  .kpirow{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 </head>
 <body>
-<header>
-  <h1 id="appTitle">Codex Token Meter</h1>
-  <span class="live"><span class="dot" id="dot"></span><span id="liveText">连接中…</span></span>
-  <span id="working"></span>
-  <span class="spacer"></span>
-  <label id="provLabel" hidden>来源
-    <select id="provFilter"><option value="all">全部</option></select>
-  </label>
-  <label>显示
-    <select id="activeWindow">
-      <option value="30" selected>最近 30 分钟活跃</option>
-      <option value="120">最近 2 小时活跃</option>
-      <option value="720">最近 12 小时活跃</option>
-      <option value="1440">最近 24 小时活跃</option>
-      <option value="0">全部会话</option>
-    </select>
-  </label>
-  <span class="live" id="home"></span>
-  <button id="openMini" title="打开跟随当前会话的悬浮小窗" style="background:var(--panel);color:var(--fg);border:1px solid var(--border);border-radius:6px;font-size:12px;padding:3px 10px;cursor:pointer">悬浮窗</button>
-</header>
-<main>
-  <div class="providers" id="providers" hidden></div>
-  <div class="cards" id="cards"></div>
-  <div class="models" id="models"></div>
-  <div id="sessions"></div>
-  <div class="foot" id="pricingNote"></div>
-</main>
+<div id="boot" hidden><div class="box">
+  <svg class="logo" width="180" height="96" viewBox="0 0 120 64" fill="none" stroke="#5cb43c" stroke-width="3" stroke-linecap="round"><circle cx="34" cy="32" r="22"/><circle cx="86" cy="32" r="22"/><path d="M34 32 C 48 10, 72 54, 86 32" stroke="#14a596"/><path d="M26 32h16M34 24v16M78 32h16" stroke="#f0901e"/></svg>
+  <div style="font:600 13px var(--mono);letter-spacing:.4em;color:var(--green2)">RHINE LAB · ACCESS</div>
+  <div class="lines" id="bootLines"></div>
+  <div class="prog"><i></i></div>
+  <div class="skip">点击任意位置跳过</div>
+</div></div>
+<canvas id="bg"></canvas>
+<div class="scan"></div>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand" id="brand">
+      <svg width="44" height="30" viewBox="0 0 44 30" fill="none" stroke-width="2.2" stroke-linecap="round"><g class="reel"><circle cx="11" cy="15" r="9" stroke="#5cb43c"/><path d="M11 9v12M5 15h12" stroke="#5cb43c" stroke-width="1.6"/></g><g class="reel"><circle cx="33" cy="15" r="9" stroke="#14a596"/><path d="M28 15h10" stroke="#14a596" stroke-width="1.6"/></g><path d="M11 24 H33" stroke="#f0901e"/></svg>
+      <div><b id="appTitle">Agent Token Meter</b><small>R.L. Telemetry Lab</small></div>
+    </div>
+    <nav id="nav">
+      <div class="ind" id="navInd"></div>
+      <button data-view="overview"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/></svg>总览<span class="code">OV-01</span></button>
+      <button data-view="sessions"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 11 15.5 7M8.5 13l7 4"/></svg>会话与代理<span class="code">SE-02</span></button>
+      <button data-view="models"><svg viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/></svg>模型<span class="code">MD-03</span></button>
+      <button data-view="sources"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/><path d="M12 13v7"/></svg>数据来源<span class="code">SR-04</span></button>
+    </nav>
+    <div class="grow"></div>
+    <div class="status">
+      <div class="row"><span class="dot" id="dot"></span><span id="liveText">连接中…</span></div>
+      <div class="row" style="font:10.5px var(--mono);word-break:break-all" id="home"></div>
+      <div class="btns"><button class="btn primary" id="openMini" title="打开跟随当前会话的悬浮小窗">悬浮窗</button><button class="btn" id="theme" title="切换明暗主题">◐</button></div>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="top">
+      <div><div class="crumb">Rhine Lab // <b id="crumb">Overview</b></div><h1 id="viewTitle">总览</h1></div>
+      <span id="working"></span>
+      <div class="spacer"></div>
+      <div class="seg" id="provSeg" hidden></div>
+      <select id="activeWindow" title="会话范围">
+        <option value="30" selected>最近 30 分钟活跃</option>
+        <option value="120">最近 2 小时活跃</option>
+        <option value="720">最近 12 小时活跃</option>
+        <option value="1440">最近 24 小时活跃</option>
+        <option value="0">全部会话</option>
+      </select>
+    </div>
+    <div class="views" id="views">
+      <section class="view" id="v-overview"></section>
+      <section class="view" id="v-sessions"></section>
+      <section class="view" id="v-models"></section>
+      <section class="view" id="v-sources"></section>
+      <div class="foot" id="pricingNote"></div>
+    </div>
+  </div>
+</div>
 <script>
 const $ = (id) => document.getElementById(id);
-const fmt = (n) => { n = n || 0; if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e4) return (n/1e3).toFixed(1)+'k'; return n.toLocaleString('en-US'); };
+const fmt = (n) => { n = n || 0; if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e4) return (n/1e3).toFixed(1)+'k'; return Math.round(n).toLocaleString('en-US'); };
 const fmtCost = (c) => { if (c === null || c === undefined || Number.isNaN(c)) return '—'; if (c === 0) return '$0.00'; if (c < 0.01) return '$' + c.toFixed(4); if (c < 1) return '$' + c.toFixed(3); return '$' + c.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const costCell = (c, priced) => (c === null || c === undefined ? '—' : priced ? fmtCost(c) : '~' + fmtCost(c));
-const ago = (ts) => { if (!ts) return '-'; const s = Math.max(0, Math.round((Date.now()-ts)/1000)); return s<60?s+'s':s<3600?Math.floor(s/60)+'m':s<86400?Math.floor(s/3600)+'h':Math.floor(s/86400)+'d'; };
+const ago = (ts) => { if (!ts) return '-'; const s = Math.max(0, Math.round((Date.now()-ts)/1000)); return s<60?s+'s 前':s<3600?Math.floor(s/60)+'m 前':s<86400?Math.floor(s/3600)+'h 前':Math.floor(s/86400)+'d 前'; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-const STATUS = { running:'● 运行中', done:'✓ 完成', aborted:'■ 中断', error:'✗ 错误', idle:'○ 空闲', waiting:'◔ 等待输入' };
+const base = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || p || '';
+const STATUS = { running:'运行中', done:'完成', aborted:'中断', error:'错误', idle:'空闲', waiting:'等待输入' };
 const PSTATE = { active:'活跃', connected:'已连接', installed:'已安装 · 无数据', 'not-found':'未发现', 'needs-key':'需要 API 密钥', error:'错误', connecting:'连接中', detecting:'检测中' };
 const PNAME = { codex:'Codex', claude:'Claude Code', antigravity:'Antigravity', 'devin-local':'Devin 本地', 'devin-cloud':'Devin 云端' };
+const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devin-local':'#5cb43c', 'devin-cloud':'#7f68e6' };
+const PICON = { codex:'CX', claude:'CC', antigravity:'AG', 'devin-local':'DV', 'devin-cloud':'DC' };
+const MCOLORS = ['#5cb43c', '#14a596', '#f0901e', '#3d86e8', '#7f68e6', '#df454a', '#e8b21c', '#2e8a4f', '#8a9aa1'];
+const PART = [['input', '新输入', '#14a596'], ['cached', '缓存', '#8fd3c8'], ['output', '输出', '#f0901e'], ['reasoning', '推理', '#df454a']];
+const VIEWS = { overview: ['总览', 'Overview'], sessions: ['会话与代理', 'Sessions / Agents'], models: ['模型', 'Models'], sources: ['数据来源', 'Sources'] };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmtAcu = (a) => (a === null || a === undefined ? '—' : (Math.round(a * 100) / 100) + ' ACU');
 const nodeCost = (n, sub) => (n.provider === 'devin-cloud' || (n.acus != null && !n.usage.total) ? fmtAcu(sub ? n.subtreeAcus : n.acus) : sub ? costCell(n.subtreeCost, n.subtreeCostPriced) : costCell(n.cost, n.costPriced));
+const isMain = (n) => n.depth === 0 && !n.nickname;
+const agentName = (n) => (isMain(n) ? 'main' : n.name);
+const label = (s) => s.title || base(s.cwd) || s.id.slice(-8);
+const walkAll = (roots, fn) => roots.forEach(function w(n, i) { fn(n); n.children.forEach(w); });
+const subCount = (n) => n.children.reduce((a, c) => a + 1 + subCount(c), 0);
+// Split usage into non-overlapping parts: cached is part of input, reasoning part of output.
+const parts = (u) => ({ input: Math.max(0, u.input - u.cached), cached: u.cached, output: Math.max(0, u.output - u.reasoning), reasoning: u.reasoning });
+
 let provFilter = localStorage.getItem('ctm.provider') || 'all';
-const prevTotals = new Map();
+let view = localStorage.getItem('ctm.view') || 'overview';
+if (!VIEWS[view]) view = 'overview';
+let selSession = localStorage.getItem('ctm.dash.session') || '';
 let state = null;
+const prevTotals = new Map();
+const prevNum = new Map();
+const prevBar = new Map();
 
-function spark(history) {
-  if (!history || history.length < 2) return '';
-  const d = []; for (let i = 1; i < history.length; i++) d.push(history[i][1] - history[i-1][1]);
-  const pts = d.slice(-24), max = Math.max(...pts, 1), w = 90, h = 20, step = w / Math.max(1, pts.length - 1);
-  const path = pts.map((v, i) => `${i ? 'L' : 'M'}${(i*step).toFixed(1)},${(h - 2 - (v/max)*(h-4)).toFixed(1)}`).join(' ');
-  return `<svg class="spark" width="${w}" height="${h}"><path d="${path}" fill="none" stroke="#bc8cff" stroke-width="1.5"/></svg>`;
-}
-
-function card(k, v, s) { return `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`; }
-
-function row(n, prefix) {
-  const prev = prevTotals.get(n.id);
-  const changed = prev !== undefined && prev !== n.usage.total;
-  prevTotals.set(n.id, n.usage.total);
-  const isMain = n.depth === 0 && !n.nickname;
-  const ctxPct = n.contextWindow ? Math.min(100, Math.round(n.contextUsed / n.contextWindow * 100)) : null;
-  return `<tr class="${changed ? 'flash' : ''}">
-    <td><span class="tree">${prefix}</span><span class="agent ${isMain ? '' : 'sub'}">${esc(isMain ? 'main' : n.name)}</span><span class="id">${esc(n.id.slice(-8))}</span></td>
-    <td class="role">${esc(n.role || '-')}</td>
-    <td class="model">${esc(n.model || '-')}${n.effort ? ` <span class="id">${esc(n.effort)}</span>` : ''}</td>
-    <td class="st ${esc(n.status)}">${STATUS[n.status] || esc(n.status)}${n.compacted ? ' <span class="id" title="发生过上下文压缩">⤺</span>' : ''}</td>
-    <td>${fmt(n.usage.input)}</td><td>${fmt(n.usage.cached)}</td><td>${fmt(n.usage.output)}</td><td>${fmt(n.usage.reasoning)}</td>
-    <td class="total">${fmt(n.usage.total)}</td>
-    <td class="total">${nodeCost(n)}</td>
-    <td class="delta">${n.last.total ? '+' + fmt(n.last.total) : '-'}</td>
-    <td>${n.requests}</td>
-    <td>${ctxPct === null ? '-' : ctxPct + '%<span class="bar"><i class="' + (n.status === 'running' ? 'working' : '') + '" style="width:' + ctxPct + '%"></i></span>'}</td>
-    <td>${spark(n.history)}</td>
-    <td>${ago(n.updatedAt)}</td>
-  </tr>`;
-}
-
-function rows(n, prefix, childIndent) {
-  let html = row(n, prefix);
-  n.children.forEach((k, i) => {
-    const last = i === n.children.length - 1;
-    html += rows(k, childIndent + (last ? '└─ ' : '├─ '), childIndent + (last ? '   ' : '│  '));
+/* ---------- motion helpers ---------- */
+function animateIn(root) {
+  root.querySelectorAll('[data-w]').forEach((el) => {
+    const k = el.dataset.k, to = el.dataset.w;
+    if (reduced || !k) { el.style.width = to + '%'; return; }
+    el.style.width = (prevBar.get(k) ?? 0) + '%';
+    prevBar.set(k, to);
   });
-  return html;
+  root.querySelectorAll('[data-dash]').forEach((el) => {
+    const k = el.dataset.k, to = el.dataset.dash, off = el.dataset.off;
+    if (reduced || !k) { el.setAttribute('stroke-dasharray', to); el.setAttribute('stroke-dashoffset', off); return; }
+    const p = prevBar.get(k) || ['0 999', off];
+    el.setAttribute('stroke-dasharray', p[0]); el.setAttribute('stroke-dashoffset', p[1]);
+    prevBar.set(k, [to, off]);
+  });
+  root.querySelectorAll('[data-num]').forEach((el) => {
+    const k = el.dataset.k, to = Number(el.dataset.num), from = prevNum.get(k) ?? (reduced ? to : 0);
+    prevNum.set(k, to);
+    if (from === to || reduced) { el.textContent = fmt(to); return; }
+    const t0 = performance.now(), d = 900;
+    const step = (t) => { const p = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+  root.getBoundingClientRect();
+  requestAnimationFrame(() => {
+    root.querySelectorAll('[data-w]').forEach((el) => { el.style.width = el.dataset.w + '%'; });
+    root.querySelectorAll('[data-dash]').forEach((el) => { el.setAttribute('stroke-dasharray', el.dataset.dash); el.setAttribute('stroke-dashoffset', el.dataset.off); });
+  });
+}
+const num = (k, v) => `<span data-k="${esc(k)}" data-num="${Math.round(v || 0)}">${fmt(v)}</span>`;
+const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
+
+/* ---------- chart builders ---------- */
+function stacked(k, u, total) {
+  const p = parts(u), t = total || (p.input + p.cached + p.output + p.reasoning) || 1;
+  return `<div class="track">${PART.map(([id, , c]) => `<i style="background:${c}" data-k="${esc(k)}:${id}" data-w="${(p[id] / t * 100).toFixed(2)}" title="${PART.find((x) => x[0] === id)[1]} ${fmt(p[id])}"></i>`).join('')}</div>`;
+}
+function donut(k, segs, size = 170, stroke = 22) {
+  const r = (size - stroke) / 2, C = 2 * Math.PI * r, sum = segs.reduce((a, s) => a + s.v, 0);
+  let acc = 0;
+  const arcs = sum ? segs.filter((s) => s.v > 0).map((s, i) => {
+    const len = s.v / sum * C, gap = segs.length > 1 ? Math.min(3, len / 3) : 0;
+    const out = `<circle cx="${size/2}" cy="${size/2}" r="${r}" stroke="${s.c}" stroke-width="${stroke}" stroke-linecap="butt" data-k="${esc(k)}:${i}" data-dash="${Math.max(0, len - gap).toFixed(2)} ${C.toFixed(2)}" data-off="${(-acc).toFixed(2)}"><title>${esc(s.l)} ${fmt(s.v)}</title></circle>`;
+    acc += len; return out;
+  }).join('') : '';
+  return `<svg class="donut" viewBox="0 0 ${size} ${size}" style="width:${size}px;max-width:100%;height:auto;aspect-ratio:1"><circle cx="${size/2}" cy="${size/2}" r="${r}" stroke="var(--metal)" stroke-width="${stroke}" fill="none"/>${arcs}</svg>`;
+}
+function legend(segs) {
+  const sum = segs.reduce((a, s) => a + s.v, 0);
+  return `<div class="legend">${segs.map((s) => `<div class="li"><i style="background:${s.c}"></i><span>${esc(s.l)}</span><span class="n">${fmt(s.v)}</span><span class="p">${pct(s.v, sum)}%</span></div>`).join('')}</div>`;
+}
+function spark(history, w = 110, h = 28, color = '#5cb43c') {
+  if (!history || history.length < 2) return `<svg class="spark" width="${w}" height="${h}"></svg>`;
+  const d = []; for (let i = 1; i < history.length; i++) d.push(Math.max(0, history[i][1] - history[i-1][1]));
+  const pts = d.slice(-24), max = Math.max(...pts, 1), step = w / Math.max(1, pts.length - 1);
+  const xy = pts.map((v, i) => [(i*step).toFixed(1), (h - 2 - (v/max)*(h-6)).toFixed(1)]);
+  const line = xy.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ');
+  const id = 'sg' + Math.random().toString(36).slice(2, 8);
+  return `<svg class="spark" width="${w}" height="${h}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${line} L${w},${h} L0,${h}Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="${color}" stroke-width="1.6"/></svg>`;
+}
+// Token throughput over time, from every agent's cumulative history.
+function timeline(roots) {
+  const ev = [];
+  walkAll(roots, (n) => { const h = n.history || []; for (let i = 1; i < h.length; i++) { const d = h[i][1] - h[i-1][1]; if (d > 0) ev.push([h[i][0], d, n.provider]); } });
+  if (!ev.length) return { html: '<div class="empty">还没有请求记录。</div>', label: '' };
+  const now = Date.now(), latest = Math.max(...ev.map((e) => e[0]));
+  const spans = [[15, '近 15 分钟'], [60, '近 1 小时'], [360, '近 6 小时'], [1440, '近 24 小时'], [10080, '近 7 天']];
+  const [mins, lab] = spans.find(([m]) => now - latest < m * 60000 * 0.85) || spans[spans.length - 1];
+  const N = 36, W = mins * 60000, t0 = now - W, bw = W / N;
+  const provs = [...new Set(ev.map((e) => e[2]))];
+  const buckets = provs.map(() => new Array(N).fill(0));
+  ev.forEach(([t, d, p]) => { if (t < t0) return; const i = Math.min(N - 1, Math.floor((t - t0) / bw)); buckets[provs.indexOf(p)][i] += d; });
+  const tot = new Array(N).fill(0).map((_, i) => buckets.reduce((a, b) => a + b[i], 0));
+  const max = Math.max(...tot, 1), VW = 760, VH = 220, L = 44, B = 24, T = 12, cw = (VW - L - 8) / N;
+  let bars = '';
+  for (let i = 0; i < N; i++) {
+    let y = VH - B;
+    provs.forEach((p, j) => {
+      const v = buckets[j][i]; if (!v) return;
+      const hh = v / max * (VH - B - T);
+      y -= hh;
+      bars += `<rect x="${(L + i * cw + 2).toFixed(1)}" y="${y.toFixed(1)}" width="${(cw - 4).toFixed(1)}" height="${hh.toFixed(1)}" rx="3" fill="${PCOLOR[p] || '#5cb43c'}" opacity=".9"><title>${esc(PNAME[p] || p)} ${fmt(v)} tokens</title></rect>`;
+    });
+  }
+  const line = tot.map((v, i) => `${i ? 'L' : 'M'}${(L + i * cw + cw / 2).toFixed(1)},${(VH - B - v / max * (VH - B - T)).toFixed(1)}`).join(' ');
+  let grid = '';
+  for (let g = 0; g <= 4; g++) { const y = T + (VH - B - T) * g / 4; grid += `<line class="grid-l" x1="${L}" x2="${VW - 8}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${y + 3}" text-anchor="end">${fmt(max * (1 - g / 4))}</text>`; }
+  const tl = (t) => { const d = new Date(t); return mins > 1440 ? `${d.getMonth()+1}/${d.getDate()}` : d.toTimeString().slice(0, 5); };
+  for (let g = 0; g <= 4; g++) grid += `<text x="${L + (VW - L - 8) * g / 4}" y="${VH - 6}" text-anchor="${g === 0 ? 'start' : g === 4 ? 'end' : 'middle'}">${tl(t0 + W * g / 4)}</text>`;
+  return { html: `<svg class="chart" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${grid}${bars}<path d="${line}" fill="none" stroke="var(--ink2)" stroke-width="1.4" stroke-dasharray="3 4" opacity=".55"/></svg>
+    <div class="chips" style="margin-top:10px">${provs.map((p) => `<span class="chip"><i style="background:${PCOLOR[p] || '#5cb43c'}"></i>${esc(PNAME[p] || p || 'Codex')}</span>`).join('')}</div>`, label: lab };
 }
 
-function renderProviders() {
+/* ---------- data selection ---------- */
+const totalsFor = () => (state.providers && provFilter !== 'all' && state.byProvider && state.byProvider[provFilter] ? state.byProvider[provFilter] : state.totals);
+function allSessions() { const f = state.providers ? provFilter : 'all'; return f === 'all' ? state.sessions : state.sessions.filter((s) => s.provider === f); }
+function visibleSessions() {
+  let ss = allSessions();
+  const mins = Number($('activeWindow').value);
+  if (mins) { const a = ss.filter((s) => Date.now() - s.lastActive < mins * 60000); ss = a.length ? a : ss.slice(0, 1); }
+  return ss;
+}
+
+/* ---------- views ---------- */
+function renderOverview() {
+  const T = totalsFor(), all = T.all, sub = T.subagents, ss = allSessions();
+  let running = [], agents = 0;
+  walkAll(ss, (n) => { agents++; if (n.status === 'running') running.push(n); });
+  const subShare = all.total ? sub.total / all.total : 0;
+  const R = 80, C = 2 * Math.PI * R;
+  const ring = `<div class="ring"><svg viewBox="0 0 188 188"><circle cx="94" cy="94" r="${R}" stroke="var(--metal)" stroke-width="14" fill="none"/><circle cx="94" cy="94" r="${R}" stroke="url(#rg)" stroke-width="14" fill="none" stroke-linecap="round" data-k="ring" data-dash="${(subShare * C).toFixed(1)} ${C.toFixed(1)}" data-off="0"/><defs><linearGradient id="rg"><stop offset="0" stop-color="#5cb43c"/><stop offset="1" stop-color="#14a596"/></linearGradient></defs><g class="orbit"><circle cx="94" cy="6" r="4" fill="#f0901e"/></g><circle cx="94" cy="94" r="62" stroke="var(--line2)" stroke-dasharray="2 6" fill="none"/></svg><div class="c"><b>${Math.round(subShare * 100)}%</b><span>子代理占比</span></div></div>`;
+  const p = parts(all);
+  const segs = PART.map(([id, l, c]) => ({ l, c, v: p[id] }));
+  const tl = timeline(ss);
+  const provRows = state.providers ? state.providers.filter((x) => state.byProvider && state.byProvider[x.id] && (state.byProvider[x.id].all.total || state.byProvider[x.id].acus)) : [];
+  const pmax = Math.max(1, ...provRows.map((x) => state.byProvider[x.id].all.total));
+  const models = Object.entries(T.byModel).sort((a, b) => b[1].total - a[1].total).slice(0, 6);
+  const mmax = Math.max(1, ...models.map((m) => m[1].total));
+  $('v-overview').innerHTML = `
+  <div class="grid g-hero">
+    <div class="plate"><div class="ph"><h3>Token 总量</h3><span class="code">TOTAL // ALL AGENTS</span><span class="aside">${ss.length} 个会话 · ${agents} 个代理</span></div>
+      <div class="hero">${ring}<div>
+        <div class="big">${num('all.total', all.total)}</div>
+        <div class="note">输入 ${fmt(all.input)} · 输出 ${fmt(all.output)} · 缓存 ${fmt(all.cached)} · 推理 ${fmt(all.reasoning)}</div>
+        <div class="kpis" style="margin-top:18px">
+          <div class="kpi"><div class="k"><i style="background:var(--orange)"></i>费用约 (USD)</div><div class="v">${costCell(T.cost, T.costPriced)}</div><div class="s">${T.costPriced ? '按官方 API 定价估算' : '部分模型未定价'}</div></div>
+          ${T.acus != null ? `<div class="kpi"><div class="k"><i style="background:var(--violet)"></i>Devin ACU</div><div class="v">${fmtAcu(T.acus)}</div><div class="s">Devin 按 ACU 计费</div></div>` : `<div class="kpi"><div class="k"><i style="background:var(--green)"></i>子代理 Token</div><div class="v">${num('sub.total', sub.total)}</div><div class="s">in ${fmt(sub.input)} / out ${fmt(sub.output)}</div></div>`}
+        </div></div></div></div>
+    <div class="plate o"><div class="ph"><h3>Token 构成</h3><span class="code">COMPOSITION</span></div>
+      <div class="donutwrap">${donut('comp', segs)}${legend(segs)}</div></div>
+  </div>
+  <div class="grid g-3">
+    <div class="plate"><div class="ph"><h3>吞吐时间线</h3><span class="code">THROUGHPUT</span><span class="aside">${tl.label}</span></div>${tl.html}</div>
+    <div class="plate o"><div class="ph"><h3>模型排行</h3><span class="code">TOP MODELS</span></div>
+      ${models.length ? `<div class="hbar">${models.map(([m, u], i) => `<div class="hb"><div class="t"><b>${esc(m)}</b><span>${fmt(u.total)} · ${costCell(u.cost, u.priced)}</span></div><div class="track thin"><i style="background:${MCOLORS[i % MCOLORS.length]}" data-k="om:${esc(m)}" data-w="${(u.total / mmax * 100).toFixed(1)}"></i></div></div>`).join('')}</div>` : '<div class="empty">暂无模型数据</div>'}</div>
+  </div>
+  <div class="grid ${provRows.length ? 'g-2' : ''}">
+    ${provRows.length ? `<div class="plate"><div class="ph"><h3>来源分布</h3><span class="code">BY SOURCE</span></div><div class="hbar">${provRows.map((x) => { const b = state.byProvider[x.id]; return `<div class="hb"><div class="t"><b><span class="badge" style="background:${PCOLOR[x.id]}">${PICON[x.id]}</span> ${esc(PNAME[x.id] || x.name)}</b><span>${b.acus != null && !b.all.total ? fmtAcu(b.acus) : fmt(b.all.total) + ' · ' + costCell(b.cost, b.costPriced)}</span></div><div class="track"><i style="background:${PCOLOR[x.id]}" data-k="op:${x.id}" data-w="${(b.all.total / pmax * 100).toFixed(1)}"></i></div></div>`; }).join('')}</div></div>` : ''}
+    <div class="plate r"><div class="ph"><h3>运行中的代理</h3><span class="code">LIVE AGENTS</span><span class="aside">${running.length} 个</span></div>
+      ${running.length ? `<div class="running-list">${running.slice(0, 12).map((n) => `<div class="rcard" data-goto="${esc(n.id)}"><div class="n"><span class="sl running"></span>${esc(agentName(n))}${n.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[n.provider]};margin-left:auto">${PICON[n.provider]}</span>` : ''}</div><div class="m">${esc(n.model || '-')}</div><div class="v">${fmt(n.usage.total)} <small style="font-size:12px;color:var(--orange)">${n.last.total ? '+' + fmt(n.last.total) : ''}</small></div></div>`).join('')}</div>` : '<div class="empty">当前没有正在运行的代理</div>'}</div>
+  </div>`;
+}
+
+function rootOf(id) { return state.sessions.find(function has(n) { return n.id === id || n.children.some(has); }); }
+function topology(s) {
+  const nodes = []; let leaf = 0, maxD = 0;
+  (function lay(n, d) { maxD = Math.max(maxD, d); const me = { n, d }; nodes.push(me);
+    if (!n.children.length) me.y = leaf++; else { const ys = n.children.map((c) => lay(c, d + 1).y); me.y = (ys[0] + ys[ys.length - 1]) / 2; }
+    return me; })(s, 0);
+  const CW = 230, RH = 70, W = maxD * CW + 260, H = Math.max(1, leaf) * RH + 10;
+  const max = Math.max(1, ...nodes.map((x) => x.n.usage.total));
+  const pos = new Map(nodes.map((x) => [x.n.id, [30 + x.d * CW, 40 + x.y * RH]]));
+  let links = '', dots = '';
+  nodes.forEach(({ n }) => n.children.forEach((c) => {
+    const [x1, y1] = pos.get(n.id), [x2, y2] = pos.get(c.id), mx = (x1 + x2) / 2;
+    links += `<path class="link ${c.status === 'running' ? 'flow' : ''}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`;
+  }));
+  nodes.forEach(({ n }) => {
+    const [x, y] = pos.get(n.id), r = 9 + 15 * Math.sqrt(n.usage.total / max);
+    const col = n.status === 'running' ? '#5cb43c' : n.status === 'error' ? '#df454a' : isMain(n) ? '#14a596' : '#f0901e';
+    dots += `<g class="node" data-goto="${esc(n.id)}"><circle class="halo" cx="${x}" cy="${y}" r="${r + 7}" fill="${col}" opacity=".14"/><circle class="core" cx="${x}" cy="${y}" r="${r}" fill="var(--plate2)" stroke="${col}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="${Math.max(3, r * .35)}" fill="${col}"/>
+      <text x="${x + r + 12}" y="${y - 3}">${esc(agentName(n))}${n.role ? ' · ' + esc(n.role) : ''}</text><text class="sub" x="${x + r + 12}" y="${y + 13}">${esc((n.model || '-').slice(0, 22))} · ${fmt(n.usage.total)}</text></g>`;
+  });
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${links}${dots}</svg>`;
+}
+function agentCard(n) {
+  const prev = prevTotals.get(n.id), changed = prev !== undefined && prev !== n.usage.total;
+  prevTotals.set(n.id, n.usage.total);
+  const ctx = n.contextWindow ? Math.min(100, Math.round(n.contextUsed / n.contextWindow * 100)) : null;
+  const ctxCol = ctx > 85 ? 'var(--red)' : ctx > 60 ? 'var(--orange)' : 'var(--teal)';
+  return `<div class="ag ${changed ? 'flash' : ''}" id="ag-${esc(n.id)}">
+    <div class="h"><span class="sl ${esc(n.status)}" title="${esc(STATUS[n.status] || n.status)}"></span><b>${esc(agentName(n))}</b>${n.role ? `<span class="role">${esc(n.role)}</span>` : ''}<span class="delta">${n.last.total ? '+' + fmt(n.last.total) : ''}</span></div>
+    <div class="m">${esc(n.model || '-')}${n.effort ? ' · ' + esc(n.effort) : ''} · ${esc(STATUS[n.status] || n.status)}${n.compacted ? ' · 已压缩上下文' : ''}</div>
+    <div class="tot"><b>${num('ag:' + n.id, n.usage.total)}</b><span>${nodeCost(n)} · ${n.requests} 次请求</span></div>
+    ${stacked('ag:' + n.id, n.usage)}
+    <div class="nums"><div>输入<b>${fmt(n.usage.input)}</b></div><div>缓存<b>${fmt(n.usage.cached)}</b></div><div>输出<b>${fmt(n.usage.output)}</b></div><div>推理<b>${fmt(n.usage.reasoning)}</b></div></div>
+    <div class="ft"><span class="ctx">${ctx === null ? '上下文 —' : `上下文 ${ctx}%<span class="track thin"><i style="background:${ctxCol}" data-k="ctx:${esc(n.id)}" data-w="${ctx}"></i></span>`}</span>${spark(n.history, 90, 24, isMain(n) ? '#14a596' : '#f0901e')}<span>${ago(n.updatedAt)}</span></div>
+  </div>`;
+}
+function renderSessions() {
+  const ss = visibleSessions();
+  if (!ss.length) { $('v-sessions').innerHTML = `<div class="plate"><div class="empty">还没有会话。${state.providers ? '运行 Codex / Claude Code / Antigravity / Devin' : '运行 codex'} 后这里会实时显示。</div></div>`; return; }
+  let s = ss.find((x) => x.id === selSession) || ss[0];
+  const list = ss.map((x) => { let run = false; walkAll([x], (n) => { if (n.status === 'running') run = true; });
+    return `<div class="si ${x === s ? 'on' : ''}" data-sid="${esc(x.id)}"><div class="h">${x.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[x.provider]}">${PICON[x.provider]}</span>` : ''}<span class="t">${esc(label(x))}</span><span class="sl ${run ? 'running' : esc(x.status)}"></span></div>
+      <div class="meta">${esc(x.id.slice(-12))} · ${subCount(x)} 个子代理 · ${ago(x.lastActive)}</div>
+      <div class="b"><div><div class="v">${x.provider === 'devin-cloud' ? fmtAcu(x.subtreeAcus) : fmt(x.subtreeUsage.total)}</div><small>${nodeCost(x, true)}</small></div>${spark(x.history, 96, 26)}</div></div>`; }).join('');
+  const u = s.subtreeUsage, agents = []; walkAll([s], (n) => agents.push(n));
+  let reqs = 0; agents.forEach((n) => { reqs += n.requests || 0; });
+  const segs = PART.map(([id, l, c]) => ({ l, c, v: parts(u)[id] }));
+  $('v-sessions').innerHTML = `<div class="sess"><div class="slist">${list}</div><div class="detail">
+    <div class="plate"><div class="dh">${s.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[s.provider]}">${esc(PNAME[s.provider] || s.provider)}</span>` : ''}<h2>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(label(s))}</a>` : esc(label(s))}</h2></div>
+      <div class="dmeta">${s.cwd && s.title ? esc(s.cwd) + ' · ' : ''}会话 ${esc(s.id)} · ${esc(s.source)}${s.originator ? ' · ' + esc(s.originator) : ''} · 开始于 ${s.startedAt ? new Date(s.startedAt).toLocaleString() : '-'}</div>
+      <div class="dgrid"><div class="kpirow">
+        <div class="kpi"><div class="k"><i style="background:var(--green)"></i>会话合计</div><div class="v">${num('s.total:' + s.id, u.total)}</div><div class="s">in ${fmt(u.input)} / out ${fmt(u.output)}</div></div>
+        <div class="kpi"><div class="k"><i style="background:var(--orange)"></i>费用约</div><div class="v">${nodeCost(s, true)}</div><div class="s">含全部子代理</div></div>
+        <div class="kpi"><div class="k"><i style="background:var(--teal)"></i>子代理</div><div class="v">${agents.length - 1}</div><div class="s">${fmt(u.total - s.usage.total)} tokens</div></div>
+        <div class="kpi"><div class="k"><i style="background:var(--red)"></i>模型请求</div><div class="v">${reqs}</div><div class="s">最近更新 ${ago(s.lastActive)}</div></div>
+      </div><div class="donutwrap compact">${donut('sc:' + s.id, segs, 120, 16)}${legend(segs)}</div></div></div>
+    <div class="plate"><div class="ph"><h3>代理拓扑</h3><span class="code">AGENT TOPOLOGY</span><span class="aside">圆点大小 = token 用量 · 点击定位到代理</span></div><div class="topo">${topology(s)}</div></div>
+    <div class="agents">${agents.map(agentCard).join('')}</div>
+  </div></div>`;
+}
+function renderModels() {
+  const T = totalsFor(), ms = Object.entries(T.byModel).sort((a, b) => b[1].total - a[1].total);
+  if (!ms.length) { $('v-models').innerHTML = '<div class="plate"><div class="empty">暂无模型数据</div></div>'; return; }
+  const segs = ms.map(([m, u], i) => ({ l: m, c: MCOLORS[i % MCOLORS.length], v: u.total }));
+  const agentsBy = {}; walkAll(allSessions(), (n) => { Object.keys(n.byModel || {}).forEach((m) => { agentsBy[m] = (agentsBy[m] || 0) + 1; }); });
+  $('v-models').innerHTML = `<div class="grid g-hero"><div class="plate"><div class="ph"><h3>模型份额</h3><span class="code">MODEL SHARE</span><span class="aside">${ms.length} 个模型</span></div><div class="donutwrap" style="grid-template-columns:200px 1fr">${donut('ms', segs, 200, 26)}${legend(segs.slice(0, 8))}</div></div>
+    <div class="plate o"><div class="ph"><h3>费用对比</h3><span class="code">COST</span></div><div class="hbar">${(() => { const cm = Math.max(1e-9, ...ms.map(([, u]) => u.cost || 0)); return ms.slice(0, 7).map(([m, u], i) => `<div class="hb"><div class="t"><b>${esc(m)}</b><span>${costCell(u.cost, u.priced)}</span></div><div class="track thin"><i style="background:${MCOLORS[i % MCOLORS.length]}" data-k="mc:${esc(m)}" data-w="${((u.cost || 0) / cm * 100).toFixed(1)}"></i></div></div>`).join(''); })()}</div></div></div>
+    <div class="models">${ms.map(([m, u], i) => `<div class="plate ${i % 2 ? 'o' : ''}"><div class="ph"><span class="badge" style="background:${MCOLORS[i % MCOLORS.length]}">M-${String(i + 1).padStart(2, '0')}</span><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m)}</h3></div>
+      <div class="tot" style="display:flex;justify-content:space-between;align-items:baseline"><span class="big" style="font-size:30px">${num('m:' + m, u.total)}</span><span class="note">${pct(u.total, T.all.total)}% · ${costCell(u.cost, u.priced)}</span></div>
+      <div style="margin:12px 0">${stacked('m:' + m, u)}</div>
+      <div class="legend">${PART.map(([id, l, c]) => `<div class="li"><i style="background:${c}"></i><span>${l}</span><span class="n">${fmt(parts(u)[id])}</span><span class="p"></span></div>`).join('')}</div>
+      <div class="note" style="margin-top:10px">${agentsBy[m] || 0} 个代理使用</div></div>`).join('')}</div>`;
+}
+function renderSources() {
   const ps = state.providers;
-  $('providers').hidden = !ps; $('provLabel').hidden = !ps;
-  if (!ps) return;
-  document.title = 'Agent Token Meter'; $('appTitle').textContent = 'Agent Token Meter';
-  if (provFilter !== 'all' && !ps.some((p) => p.id === provFilter)) provFilter = 'all';
-  const sel = $('provFilter');
-  const opts = '<option value="all">全部</option>' + ps.map((p) => `<option value="${esc(p.id)}">${esc(PNAME[p.id] || p.name)}</option>`).join('');
-  if (sel.dataset.html !== opts) { sel.innerHTML = opts; sel.dataset.html = opts; }
-  sel.value = provFilter;
-  $('providers').innerHTML = ps.map((p) => {
-    const tip = [p.surfaces, p.detail, ...(p.roots || []), ...(p.bins || [])].filter(Boolean).join('\n');
-    const extra = [p.sessions ? p.sessions + ' 个会话' : '', (p.running || []).join(' · ')].filter(Boolean).join(' · ');
-    return `<div class="prov ${esc(p.state)} ${provFilter === p.id ? 'sel' : ''}" data-id="${esc(p.id)}" title="${esc(tip)}"><span class="pd"></span><b>${esc(PNAME[p.id] || p.name)}</b><span class="ps">${esc(PSTATE[p.state] || p.state)}${extra ? ' · ' + esc(extra) : ''}${p.state === 'error' && p.detail ? ' · ' + esc(p.detail) : ''}</span></div>`;
-  }).join('');
+  if (!ps) { $('v-sources').innerHTML = `<div class="plate"><div class="ph"><h3>Codex</h3><span class="code">SINGLE SOURCE</span></div><div class="dmeta">${esc(state.codexHome || '')}</div></div>`; return; }
+  $('v-sources').innerHTML = `<div class="provs">${ps.map((p) => { const b = state.byProvider && state.byProvider[p.id];
+    return `<div class="plate pv ${esc(p.state)} ${provFilter === p.id ? 'sel' : ''}" data-pid="${esc(p.id)}"><div class="ph" style="align-items:center"><span class="icon" style="background:${PCOLOR[p.id]}">${PICON[p.id]}</span><div><h3>${esc(PNAME[p.id] || p.name)}</h3><div class="note" style="margin:0">${esc(p.surfaces || '')}</div></div></div>
+      <span class="st"><span class="sl ${p.state === 'active' ? 'running' : p.state === 'connected' ? 'done' : p.state === 'error' ? 'error' : p.state === 'needs-key' ? 'waiting' : 'idle'}"></span>${esc(PSTATE[p.state] || p.state)}</span>
+      <div class="big">${b ? (b.acus != null && !b.all.total ? fmtAcu(b.acus) : fmt(b.all.total)) : '—'}</div><div class="note">${p.sessions || 0} 个会话${(p.running || []).length ? ' · 进程 ' + esc(p.running.join(' · ')) : ''}${b && b.all.total ? ' · ' + costCell(b.cost, b.costPriced) : ''}</div>
+      ${p.detail ? `<div class="note">${esc(p.detail)}</div>` : ''}
+      <div class="paths">${[...(p.roots || []), ...(p.bins || [])].slice(0, 4).map((r) => `<span>${esc(r)}</span>`).join('')}</div></div>`; }).join('')}</div>
+    <div class="note" style="margin-top:14px">点击卡片只看该来源的数据，再次点击取消。</div>
+    ${(() => { const rows = ps.filter((p) => state.byProvider && state.byProvider[p.id] && state.byProvider[p.id].all.total);
+      if (!rows.length) return '';
+      const segs = rows.map((p) => ({ l: PNAME[p.id] || p.name, c: PCOLOR[p.id], v: state.byProvider[p.id].all.total }));
+      const smax = Math.max(1, ...ps.map((p) => p.sessions || 0));
+      return `<div class="grid g-2" style="margin-top:22px"><div class="plate"><div class="ph"><h3>Token 来源占比</h3><span class="code">SHARE</span></div><div class="donutwrap">${donut('ps', segs)}${legend(segs)}</div></div>
+        <div class="plate o"><div class="ph"><h3>会话数量</h3><span class="code">SESSIONS</span></div><div class="hbar">${ps.map((p) => `<div class="hb"><div class="t"><b>${esc(PNAME[p.id] || p.name)}</b><span>${p.sessions || 0}</span></div><div class="track thin"><i style="background:${PCOLOR[p.id]}" data-k="pss:${p.id}" data-w="${((p.sessions || 0) / smax * 100).toFixed(1)}"></i></div></div>`).join('')}</div></div></div>`; })()}`;
 }
 
+function renderChrome() {
+  const ps = state.providers;
+  if (ps) {
+    document.title = 'Agent Token Meter'; $('appTitle').textContent = 'Agent Token Meter';
+    if (provFilter !== 'all' && !ps.some((p) => p.id === provFilter)) provFilter = 'all';
+    const shown = ps.filter((p) => p.state !== 'not-found' || p.id === provFilter);
+    const html = `<button data-pf="all" class="${provFilter === 'all' ? 'on' : ''}">全部</button>` + shown.map((p) => `<button data-pf="${esc(p.id)}" class="${provFilter === p.id ? 'on' : ''}"><i style="background:${PCOLOR[p.id]}"></i>${esc(PNAME[p.id] || p.name)}</button>`).join('');
+    const seg = $('provSeg'); seg.hidden = false; if (seg.dataset.html !== html) { seg.innerHTML = html; seg.dataset.html = html; }
+  } else { document.title = 'Codex Token Meter'; $('appTitle').textContent = 'Codex Token Meter'; }
+  let run = 0; walkAll(state.sessions, (n) => { if (n.status === 'running') run++; });
+  $('working').innerHTML = run ? `<span class="working"><span class="pulse"></span>${run} 个代理工作中</span>` : '';
+  $('home').textContent = state.codexHome || '';
+  $('pricingNote').textContent = state.pricing ? `费用为估算（按 OpenAI / Anthropic / Google 官方 API 定价 ${state.pricing.date} 换算，以官网为准），不是账单；“~”表示部分模型未定价。订阅制不按此计费。` : '';
+}
+const RENDER = { overview: renderOverview, sessions: renderSessions, models: renderModels, sources: renderSources };
 function render() {
   if (!state) return;
-  renderProviders();
-  const filter = state.providers ? provFilter : 'all';
-  const T = filter !== 'all' && state.byProvider && state.byProvider[filter] ? state.byProvider[filter] : state.totals;
-  let runningCount = 0;
-  state.sessions.forEach(function walk(n) { if (n.status === 'running') runningCount++; n.children.forEach(walk); });
-  $('working').innerHTML = runningCount
-    ? `<span class="working-badge"><span class="spin">◌</span>${runningCount} 个 agent 工作中</span>`
-    : '';
-  $('home').textContent = state.codexHome;
-  const sub = T.subagents;
-  $('cards').innerHTML =
-    card('全部 Token', fmt(T.all.total), `输入 ${fmt(T.all.input)} · 输出 ${fmt(T.all.output)}`) +
-    card('费用约 (USD)', costCell(T.cost, T.costPriced), T.costPriced ? '按官方 API 定价估算' : '部分模型未定价') +
-    (T.acus != null ? card('Devin ACU', fmtAcu(T.acus), 'Devin 按 ACU 计费') : '') +
-    card('子代理 Token', `<span style="color:var(--cyan)">${fmt(sub.total)}</span>`, T.all.total ? `占 ${Math.round(sub.total / T.all.total * 100)}%` : '') +
-    card('输入', fmt(T.all.input), `其中缓存 ${fmt(T.all.cached)}`) +
-    card('输出', fmt(T.all.output), `其中推理 ${fmt(T.all.reasoning)}`) +
-    card('子代理 输入 / 输出', `${fmt(sub.input)} / ${fmt(sub.output)}`, `缓存 ${fmt(sub.cached)} · 推理 ${fmt(sub.reasoning)} · 费用约 ${costCell(sub.cost, sub.priced)}`);
-  $('models').innerHTML = Object.entries(T.byModel).sort((a, b) => b[1].total - a[1].total)
-    .map(([m, u]) => `<span class="chip"><b>${esc(m)}</b>${fmt(u.total)} <span class="id">in ${fmt(u.input)} / out ${fmt(u.output)} · ${costCell(u.cost, u.priced)}</span></span>`).join('');
-  $('pricingNote').textContent = state.pricing
-    ? `费用为估算 (按 OpenAI / Anthropic / Google 官方 API 定价 ${state.pricing.date} 换算，以官网为准)，不是账单；“~”表示部分模型未定价。订阅制 (ChatGPT / Claude 订阅) 不按此计费。`
-    : '';
+  renderChrome();
+  const el = $('v-' + view);
+  RENDER[view]();
+  animateIn(el);
+}
+function setView(v, first) {
+  if (!VIEWS[v]) return;
+  view = v; localStorage.setItem('ctm.view', v);
+  document.querySelectorAll('.view').forEach((s) => { s.classList.toggle('on', s.id === 'v-' + v); s.classList.remove('enter'); });
+  const cur = $('v-' + v); void cur.offsetWidth; cur.classList.add('enter');
+  clearTimeout(setView.t); setView.t = setTimeout(() => cur.classList.remove('enter'), 900);
+  const btns = [...document.querySelectorAll('#nav button')];
+  btns.forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  const i = btns.findIndex((b) => b.dataset.view === v);
+  $('navInd').style.transform = `translateY(${btns[i].offsetTop}px)`;
+  $('viewTitle').textContent = VIEWS[v][0]; $('crumb').textContent = VIEWS[v][1];
+  if (!first) $('views').scrollTop = 0;
+  render();
+}
 
-  let sessions = filter === 'all' ? state.sessions : state.sessions.filter((s) => s.provider === filter);
-  const mins = Number($('activeWindow').value);
-  if (mins) {
-    const active = sessions.filter((s) => Date.now() - s.lastActive < mins * 60 * 1000);
-    sessions = active.length ? active : sessions.slice(0, 1);
+/* ---------- events ---------- */
+$('nav').onclick = (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); };
+$('provSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; provFilter = b.dataset.pf; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); };
+$('views').onclick = (e) => {
+  const pv = e.target.closest('[data-pid]');
+  if (pv) { provFilter = provFilter === pv.dataset.pid ? 'all' : pv.dataset.pid; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); return; }
+  const si = e.target.closest('[data-sid]');
+  if (si) { selSession = si.dataset.sid; localStorage.setItem('ctm.dash.session', selSession); render(); return; }
+  const g = e.target.closest('[data-goto]');
+  if (g) {
+    const r = rootOf(g.dataset.goto); if (!r) return;
+    if (view !== 'sessions' || selSession !== r.id) { selSession = r.id; localStorage.setItem('ctm.dash.session', selSession); if ($('activeWindow').value !== '0' && !visibleSessions().includes(r)) $('activeWindow').value = '0'; setView('sessions'); }
+    const card = document.getElementById('ag-' + g.dataset.goto);
+    if (card) { card.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); card.classList.add('hl'); setTimeout(() => card.classList.remove('hl'), 1600); }
   }
-  if (!sessions.length) { $('sessions').innerHTML = `<div class="empty">还没有会话。${state.providers ? '运行 Codex / Claude Code / Antigravity / Devin' : '运行 codex'} 后这里会实时显示。</div>`; return; }
-  $('sessions').innerHTML = sessions.map((s) => {
-    const subTotal = s.subtreeUsage.total - s.usage.total;
-    const count = (n) => n.children.reduce((a, c) => a + 1 + count(c), 0);
-    return `<div class="session">
-      <div class="session-head">${s.provider && state.providers ? `<span class="badge ${esc(s.provider)}">${esc(PNAME[s.provider] || s.provider)}</span>` : ''}<span class="title">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.id)}</a>` : esc(s.title || s.cwd || s.id)}</span>
-        <span class="meta">${s.title && s.cwd ? esc(s.cwd) + ' · ' : ''}会话 ${esc(s.id)} · ${esc(s.source)}${s.originator ? ' · ' + esc(s.originator) : ''} · 开始于 ${s.startedAt ? new Date(s.startedAt).toLocaleString() : '-'}</span></div>
-      <table><thead><tr><th>Agent</th><th>角色</th><th>模型</th><th>状态</th><th>输入</th><th>缓存</th><th>输出</th><th>推理</th><th>总计</th><th>费用</th><th>本次</th><th>请求</th><th>上下文</th><th>趋势</th><th>更新</th></tr></thead>
-      <tbody>${rows(s, '', '')}</tbody></table>
-      ${s.children.length ? `<div class="foot">${count(s)} 个子代理共 ${fmt(subTotal)} tokens · 会话合计 ${fmt(s.subtreeUsage.total)} tokens · 费用约 ${nodeCost(s, true)}</div>` : `<div class="foot">会话费用约 ${nodeCost(s, true)}</div>`}
-    </div>`;
-  }).join('');
-}
-
-function connect() {
-  const es = new EventSource('/api/events');
-  es.onopen = () => { $('dot').classList.add('on'); $('liveText').textContent = '实时'; };
-  es.onmessage = (e) => { state = JSON.parse(e.data); render(); };
-  es.onerror = () => { $('dot').classList.remove('on'); $('liveText').textContent = '已断开，重连中…'; };
-}
+};
 const winSel = $('activeWindow');
 winSel.value = localStorage.getItem('ctm.activeWindow') ?? '30';
 if (!winSel.value) winSel.value = '30';
 winSel.onchange = () => { localStorage.setItem('ctm.activeWindow', winSel.value); render(); };
-setInterval(() => { if (state) { prevTotals.clear(); state.sessions.forEach(function walk(n) { prevTotals.set(n.id, n.usage.total); n.children.forEach(walk); }); render(); } }, 5000);
-$('provFilter').onchange = (e) => { provFilter = e.target.value; localStorage.setItem('ctm.provider', provFilter); render(); };
-$('providers').onclick = (e) => { const el = e.target.closest('.prov'); if (!el) return; provFilter = provFilter === el.dataset.id ? 'all' : el.dataset.id; localStorage.setItem('ctm.provider', provFilter); render(); };
-$('openMini').onclick = () => window.open('/mini', 'ctm-mini', 'popup,width=380,height=560');
+$('openMini').onclick = () => window.open('/mini', 'ctm-mini', 'popup,width=380,height=620');
+const applyTheme = (t) => { document.documentElement.dataset.theme = t; localStorage.setItem('ctm.theme', t); };
+applyTheme(localStorage.getItem('ctm.theme') || 'light');
+$('theme').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+addEventListener('resize', () => { const b = document.querySelector('#nav button.on'); if (b) $('navInd').style.transform = `translateY(${b.offsetTop}px)`; });
+setInterval(() => { if (state && !document.hidden) { prevTotals.clear(); walkAll(state.sessions, (n) => prevTotals.set(n.id, n.usage.total)); render(); } }, 5000);
+
+function connect() {
+  const es = new EventSource('/api/events');
+  es.onopen = () => { $('dot').classList.add('on'); $('brand').classList.add('live-on'); $('liveText').textContent = '实时连接'; };
+  es.onmessage = (e) => { state = JSON.parse(e.data); render(); };
+  es.onerror = () => { $('dot').classList.remove('on'); $('brand').classList.remove('live-on'); $('liveText').textContent = '已断开，重连中…'; };
+}
+
+/* ---------- boot sequence (special video 「莱茵生命：访问」 style) ---------- */
+function boot() {
+  const el = $('boot');
+  if (reduced || document.hidden || sessionStorage.getItem('ctm.booted') || /[?&]noboot/.test(location.search)) { el.remove(); return; }
+  sessionStorage.setItem('ctm.booted', '1');
+  el.hidden = false;
+  const lines = ['<b>【请求访问】</b> R.L. 内部资料档案 · TOKEN TELEMETRY', '<b>【身份信息确认】</b> 访客：博士 · 权限等级 LV-3', '<b>【链路检测】</b> Codex / Claude Code / Antigravity / Devin', '欢迎访问莱茵生命内部资料档案。'];
+  $('bootLines').innerHTML = lines.map((l, i) => `<div style="animation-delay:${0.35 + i * 0.45}s">› ${l}</div>`).join('');
+  const done = () => { el.classList.add('out'); setTimeout(() => el.remove(), 750); };
+  el.onclick = done; addEventListener('keydown', done, { once: true });
+  setTimeout(done, 2700);
+}
+
+/* ---------- animated lab background ---------- */
+function background() {
+  const cv = $('bg'), ctx = cv.getContext('2d');
+  let W, H, dpr, cells = [], grid, parts = [];
+  const S = 30, hexH = Math.sqrt(3) * S;
+  const hex = (c, x, y, s) => { c.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; c.lineTo(x + s * Math.cos(a), y + s * Math.sin(a)); } c.closePath(); };
+  function setup() {
+    dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    grid = document.createElement('canvas'); grid.width = cv.width; grid.height = cv.height;
+    const g = grid.getContext('2d'); g.scale(dpr, dpr);
+    const dark = document.documentElement.dataset.theme === 'dark';
+    g.strokeStyle = dark ? 'rgba(160,210,200,.05)' : 'rgba(30,60,60,.055)'; g.lineWidth = 1;
+    cells = [];
+    for (let col = 0, x = 0; x < W + S * 2; col++, x = col * S * 1.5) for (let y = (col % 2) * hexH / 2; y < H + hexH; y += hexH) { hex(g, x, y, S - 2); g.stroke(); cells.push([x, y]); }
+    parts = Array.from({ length: 46 }, (_, i) => ({ lane: i % 4, t: Math.random(), v: 0.0006 + Math.random() * 0.0012 }));
+  }
+  const lanes = (l, t) => { const y0 = H * (0.18 + l * 0.22); return [t * (W + 200) - 100, y0 + Math.sin(t * 6.28 * 1.3 + l) * 40]; };
+  const pulses = [];
+  let last = 0;
+  function frame(ts) {
+    if (!document.hidden && ts - last > 33) {
+      last = ts;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(grid, 0, 0); ctx.scale(dpr, dpr);
+      if (pulses.length < 14 && Math.random() < 0.08) pulses.push({ c: cells[(Math.random() * cells.length) | 0], t: 0, col: Math.random() < 0.6 ? '92,180,60' : Math.random() < 0.5 ? '20,165,150' : '240,144,30' });
+      for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i]; p.t += 0.012; const a = Math.sin(Math.min(1, p.t) * Math.PI) * 0.16; hex(ctx, p.c[0], p.c[1], S - 4); ctx.fillStyle = `rgba(${p.col},${a})`; ctx.fill(); ctx.strokeStyle = `rgba(${p.col},${a * 2})`; ctx.stroke(); if (p.t >= 1) pulses.splice(i, 1); }
+      for (let l = 0; l < 4; l++) { ctx.beginPath(); for (let t = 0; t <= 1.001; t += 0.02) { const [x, y] = lanes(l, t); t ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.strokeStyle = 'rgba(92,180,60,.06)'; ctx.lineWidth = 1.2; ctx.stroke(); }
+      parts.forEach((p) => { p.t = (p.t + p.v) % 1; const [x, y] = lanes(p.lane, p.t); ctx.beginPath(); ctx.arc(x, y, 1.8, 0, 7); ctx.fillStyle = p.lane % 2 ? 'rgba(20,165,150,.45)' : 'rgba(92,180,60,.45)'; ctx.fill(); });
+    }
+    requestAnimationFrame(frame);
+  }
+  setup(); addEventListener('resize', setup);
+  new MutationObserver(setup).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (reduced) { ctx.drawImage(grid, 0, 0); return; }
+  requestAnimationFrame(frame);
+}
+
+boot();
+background();
+setView(view, true);
 connect();
 </script>
 </body>
