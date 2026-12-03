@@ -15,6 +15,7 @@ const SMOKE = process.argv.includes('--smoke');
 const { Hub, PROVIDER_IDS, PROVIDER_META } = await load('src/hub.js');
 const { startWeb } = await load('src/web.js');
 const { useSqlJs } = await load('src/sqlite.js');
+const { UsageLedger } = await load('src/ledger.js');
 try {
   useSqlJs(createRequire(import.meta.url)('sql.js'));
 } catch {}
@@ -59,6 +60,7 @@ function decodeKey(stored) {
 
 let config;
 let hub;
+let ledger;
 let server;
 let baseUrl;
 let mainWin = null;
@@ -68,12 +70,14 @@ let tray = null;
 let quitting = false;
 
 function createHub() {
+  ledger?.detach();
   const h = new Hub({
     providers: config.providers.filter((id) => PROVIDER_IDS.includes(id)),
     sinceHours: config.sinceHours,
     devin: { apiKey: decodeKey(config.devinKey), orgId: config.devin?.orgId || undefined, baseUrl: config.devin?.baseUrl || undefined },
   });
   h.start();
+  ledger?.attach(h);
   return h;
 }
 
@@ -88,7 +92,7 @@ async function restartServer() {
   }
   for (const port of [config.port, 0]) {
     try {
-      server = await startWeb(hub, { port, host: '127.0.0.1' });
+      server = await startWeb(hub, { port, host: '127.0.0.1', ledger });
       break;
     } catch (e) {
       if (e.code !== 'EADDRINUSE') throw e;
@@ -257,13 +261,18 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => openMain());
-  app.on('before-quit', () => (quitting = true));
+  app.on('before-quit', () => {
+    quitting = true;
+    ledger?.detach();
+  });
   app.on('window-all-closed', () => {
     if (!tray) app.quit();
   });
   app.on('activate', () => openMain());
   app.whenReady().then(async () => {
     config = readConfig();
+    ledger = new UsageLedger({ file: path.join(app.getPath('userData'), 'history.json') });
+    ledger.load();
     hub = createHub();
     await restartServer();
     if (SMOKE) return smoke();
@@ -290,5 +299,6 @@ async function smoke() {
   await hub.detect();
   console.log(JSON.stringify({ url: baseUrl, providers: hub.snapshot({ limit: 0 }).providers.map((p) => [p.id, p.state, p.sessions]), screenshots: shots }));
   quitting = true;
+  ledger?.detach();
   app.exit(0);
 }
