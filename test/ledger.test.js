@@ -178,6 +178,16 @@ test('save prunes old day buckets and stale seen entries', (t) => {
   assert.deepEqual(Object.keys(data.seen), ['recent']);
 });
 
+test('saved history files are owner-readable only', { skip: process.platform === 'win32' }, (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'private', 'history.json');
+  const ledger = new UsageLedger({ file });
+  ledger.dirty = true;
+  ledger.save();
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
 test('load renames corrupt files and starts empty without throwing', (t) => {
   const dir = tempDir();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

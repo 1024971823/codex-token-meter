@@ -187,10 +187,13 @@ export class UsageLedger {
   save() {
     if (!this.dirty) return false;
     this.prune();
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ version: LEDGER_VERSION, days: this.days, seen: this.seen }, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify({ version: LEDGER_VERSION, days: this.days, seen: this.seen }, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
+    try {
+      fs.chmodSync(this.file, 0o600);
+    } catch {}
     this.dirty = false;
     return true;
   }
