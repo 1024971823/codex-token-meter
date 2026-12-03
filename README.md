@@ -235,7 +235,7 @@ node plugins/codex-token-meter/bin/codex-token-meter.js mini
 5. 再发一条消息，5 秒内面板数字应变化；点「刷新」应立即更新；在面板下拉框里切到另一个会话应显示那个会话的数据。
 6. 如果某个入口没出现或面板空白，请把桌面版版本号和当时的表现告诉我（也可能只是该版本的桌面版还没支持 thread/global 入口）。
 
-### 在 ChatGPT 桌面版里使用（0.6.0）
+### 在 ChatGPT 桌面版里使用（0.4.0）
 
 ChatGPT 桌面版和 Codex 共用同一套插件格式，同一个插件不用改就能装。插件清单里声明了 `requires_local_executor`，因为它要在你电脑上运行本地 MCP 服务、读取本机 Codex 会话文件。
 
