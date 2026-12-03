@@ -1,6 +1,6 @@
 # Agent Token Meter / Codex Token Meter
 
-实时查看 AI 编程助手主 agent 和每个子 agent 的 token 用量和费用估算：输入、缓存输入、输出、推理 token、所用模型、每次请求增量和趋势。支持 Codex、Claude Code、Antigravity 和 Devin（Devin 云端显示 ACU）。
+实时查看 AI 编程助手主 agent 和每个子 agent 的 token 用量和费用估算：输入、缓存输入、输出、推理 token、所用模型、每次请求增量和趋势。支持 Codex、Claude Code、Antigravity、Devin 和 omp（Devin 云端显示 ACU）。
 
 - **独立桌面软件 Agent Token Meter**：自动识别本机的各个工具，见下一节。
 
@@ -12,7 +12,7 @@ Codex 插件另外提供五种界面：
 - **终端 TUI**：在另一个终端里运行，按 agent 树实时刷新。
 - **网页仪表盘**：`http://127.0.0.1:4399`，通过 SSE 实时推送。
 
-## 独立桌面软件：Agent Token Meter（0.5.0）
+## 独立桌面软件：Agent Token Meter（0.6.0）
 
 不依赖 Codex 或 ChatGPT 的独立桌面应用（Windows / macOS / Linux），**自动识别**本机装了哪些 AI 编程工具，连上有数据的工具后实时显示每个会话的主 agent / 子 agent、模型、输入 / 缓存 / 输出 / 推理 token、费用估算：
 
@@ -23,10 +23,11 @@ Codex 插件另外提供五种界面：
 | Antigravity | IDE、CLI、ACP | `~/.gemini/antigravity*/conversations/*.db`、`~/.config/antigravity/conversations`（或 `$ANTIGRAVITY_DATA_DIR`），只读 | token、模型（Gemini / Claude / GPT-OSS）、费用 |
 | Devin 本地 | Devin for Terminal、Devin 桌面版的本地 agent | `~/.local/share/devin`、`%APPDATA%\devin`（或 `$DEVIN_DATA_DIR`） | 实验性：格式未公开，尽量读取会话、token 和 ACU |
 | Devin 云端 | 网页版、Slack、Devin 桌面版、API 发起的会话 | Devin API v3（需要服务用户 API 密钥 `cog_…`） | 每个会话的 ACU、状态、子会话、模型档位，可点开会话链接 |
+| omp | CLI（omp 命令行 agent） | `~/.omp/agent/sessions/<项目>/*.jsonl`（或 `$OMP_DATA_DIR`） | token（含缓存读写）、模型、spawn 出来的子 agent、费用 |
 
 <img src="docs/desktop-app.png" width="720" alt="Agent Token Meter 总览页：Token 总量、构成、吞吐时间线、模型排行">
 
-每个来源有一个状态：**活跃**（有最近会话）、**已连接**（找到数据目录）、**已安装**（找到命令或正在运行的桌面应用，但还没有数据）、**未发现**、**需要 API 密钥**、**错误**。同时检测正在运行的 Codex / Claude / Antigravity / Devin 桌面应用和命令行进程。
+每个来源有一个状态：**活跃**（有最近会话）、**已连接**（找到数据目录）、**已安装**（找到命令或正在运行的桌面应用，但还没有数据）、**未发现**、**需要 API 密钥**、**错误**。同时检测正在运行的 Codex / Claude / Antigravity / Devin 桌面应用和 Codex / Claude / Antigravity / Devin / omp 命令行进程。
 
 **界面**：明日方舟「莱茵生命」风格：白/金属底色 + 绿/青/橙点缀、蜂巢动态背景、扫描线。主窗口是仪表盘，左侧导航分四页：
 
@@ -68,12 +69,22 @@ npm run dist                   # 打包当前系统的安装包，输出到 desk
 
 安装包没有代码签名：macOS 首次打开要在「系统设置 → 隐私与安全性」里允许，Windows SmartScreen 选「仍要运行」。
 
+### 发布新版本
+
+在 `package.json`、`desktop/package.json` 和 `plugins/codex-token-meter/.codex-plugin/plugin.json` 中统一更新版本号（测试会检查三者一致），然后推送版本标签：
+
+```bash
+git tag v0.6.0 && git push origin v0.6.0
+```
+
+CI 会构建 Windows / macOS / Linux 安装包，并将它们附加到 GitHub Release。
+
 **不想装桌面应用**：命令行 `agent-token-meter`（随本包安装）默认连接全部来源，和 `codex-token-meter` 一样有 `tui` / `web` / `summary` / `json` / `mini`：
 
 ```bash
 agent-token-meter web --open                 # 多来源网页仪表盘
 agent-token-meter summary                    # 文本摘要（含各来源连接状态）
-codex-token-meter --providers codex,claude   # 原命令也能用 --providers 选来源
+codex-token-meter --providers codex,claude,omp   # 原命令也能用 --providers 选来源
 ```
 
 Codex 插件（MCP 面板、状态栏、hook）保持只看 Codex，用法不变。
@@ -269,7 +280,7 @@ mock 用法：在 `$CODEX_HOME/config.toml` 中配置 `model_provider = "mock"`�
 
 ## 限制
 
-- **独立桌面软件**：Antigravity 需要 SQLite（桌面应用自带；命令行需要 Node >= 22.13 或已安装可选依赖 `sql.js`）。Devin 本地会话的文件格式没有公开文档，读取是尽力而为，没有在真实登录的 Devin CLI 上验证过。Devin 云端只有 ACU，没有 token。macOS / Windows 安装包由 CI 构建，未在真机上测试过。Claude / Gemini 定价按官方 API 价，订阅制不按此计费。
+- **独立桌面软件**：Antigravity 需要 SQLite（桌面应用自带；命令行需要 Node >= 22.13 或已安装可选依赖 `sql.js`）。Devin 本地会话的文件格式没有公开文档，读取是尽力而为，没有在真实登录的 Devin CLI 上验证过；Devin 云端只有 ACU，没有 token。omp 从本地 JSONL 会话文件读取。macOS / Windows 安装包由 CI 构建，未在真机上测试过。Claude / Gemini 定价按官方 API 价，订阅制不按此计费。
 
 - 费用是按各厂商 API 定价的估算，不是账单；以各厂商官网为准，内置定价表见「费用估算」。
 - 只读取本机 rollout 文件；网页服务默认只监听 127.0.0.1。
