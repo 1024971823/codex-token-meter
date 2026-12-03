@@ -77,6 +77,9 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 .g-hero{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g-3{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.g-k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hseg button{padding:4px 10px;font-size:12px}
+@media (max-width:600px){.g-k3{grid-template-columns:1fr}}
 @media (max-width:1180px){.g-hero,.g-2,.g-3{grid-template-columns:1fr}}
 @media (max-width:860px){
   .shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
@@ -286,6 +289,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
       <button data-view="sessions"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 11 15.5 7M8.5 13l7 4"/></svg>会话与代理<span class="code">SE-02</span></button>
       <button data-view="models"><svg viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/></svg>模型<span class="code">MD-03</span></button>
       <button data-view="sources"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/><path d="M12 13v7"/></svg>数据来源<span class="code">SR-04</span></button>
+      <button data-view="history"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h2M12 14h2M8 17h2"/></svg>历史<span class="code">HS-05</span></button>
     </nav>
     <div class="grow"></div>
     <div class="status">
@@ -313,6 +317,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
       <section class="view" id="v-sessions"></section>
       <section class="view" id="v-models"></section>
       <section class="view" id="v-sources"></section>
+      <section class="view" id="v-history"></section>
       <div class="foot" id="pricingNote"></div>
     </div>
   </div>
@@ -332,7 +337,7 @@ const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devi
 const PICON = { codex:'CX', claude:'CC', antigravity:'AG', 'devin-local':'DV', 'devin-cloud':'DC', omp:'OM'};
 const MCOLORS = ['#5cb43c', '#14a596', '#f0901e', '#3d86e8', '#7f68e6', '#df454a', '#e8b21c', '#2e8a4f', '#8a9aa1'];
 const PART = [['input', '新输入', '#14a596'], ['cached', '缓存', '#8fd3c8'], ['output', '输出', '#f0901e'], ['reasoning', '推理', '#df454a']];
-const VIEWS = { overview: ['总览', 'Overview'], sessions: ['会话与代理', 'Sessions / Agents'], models: ['模型', 'Models'], sources: ['数据来源', 'Sources'] };
+const VIEWS = { overview: ['总览', 'Overview'], sessions: ['会话与代理', 'Sessions / Agents'], models: ['模型', 'Models'], sources: ['数据来源', 'Sources'], history: ['历史', 'History'] };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmtAcu = (a) => (a === null || a === undefined ? '—' : (Math.round(a * 100) / 100) + ' ACU');
 const nodeCost = (n, sub) => (n.provider === 'devin-cloud' || (n.acus != null && !n.usage.total) ? fmtAcu(sub ? n.subtreeAcus : n.acus) : sub ? costCell(n.subtreeCost, n.subtreeCostPriced) : costCell(n.cost, n.costPriced));
@@ -593,6 +598,103 @@ function renderSources() {
         <div class="plate o"><div class="ph"><h3>会话数量</h3><span class="code">SESSIONS</span></div><div class="hbar">${ps.map((p) => `<div class="hb"><div class="t"><b>${esc(PNAME[p.id] || p.name)}</b><span>${p.sessions || 0}</span></div><div class="track thin"><i style="background:${PCOLOR[p.id]}" data-k="pss:${p.id}" data-w="${((p.sessions || 0) / smax * 100).toFixed(1)}"></i></div></div>`).join('')}</div></div></div>`; })()}`;
 }
 
+/* ---------- history (persistent ledger, /api/history) ---------- */
+let hist = null, histAt = 0, histBusy = false;
+let histDays = [7, 30, 90].includes(Number(localStorage.getItem('ctm.histDays'))) ? Number(localStorage.getItem('ctm.histDays')) : 30;
+const dk = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const zeroU = () => ({ input: 0, cached: 0, cacheWrite: 0, output: 0, reasoning: 0, total: 0 });
+const emptyAgg = () => ({ usage: zeroU(), cost: null, acus: null });
+const addAgg = (a, b) => ({
+  usage: Object.fromEntries(Object.keys(a.usage).map((k) => [k, a.usage[k] + ((b.usage && b.usage[k]) || 0)])),
+  cost: a.cost == null && b.cost == null ? null : (a.cost || 0) + (b.cost || 0),
+  acus: a.acus == null && b.acus == null ? null : (a.acus || 0) + (b.acus || 0),
+});
+const sumAgg = (arr) => arr.reduce(addAgg, emptyAgg());
+const histFiltered = () => state.providers && provFilter !== 'all';
+const dayAgg = (d) => (histFiltered() ? d.byProvider[provFilter] || emptyAgg() : d);
+async function loadHistory(force) {
+  if (histBusy || (!force && hist && Date.now() - histAt < 30000)) return;
+  histBusy = true;
+  const get = async (n) => { const r = await fetch('/api/history?days=' + n); return r.ok ? r.json() : { enabled: false }; };
+  try {
+    const [a, b] = await Promise.all([get(histDays), histDays >= 31 ? null : get(31)]);
+    hist = a; if (a.enabled) a.kdays = (b && b.enabled ? b : a).days;
+    histAt = Date.now();
+  } catch { if (!hist) hist = { enabled: false, error: true }; }
+  finally { histBusy = false; }
+  if (view === 'history' && state) { renderHistory(); animateIn($('v-history')); }
+}
+function dailyChart(win) {
+  const ids = Object.keys(PCOLOR);
+  const seen = new Set(); win.forEach((d) => Object.entries(d.byProvider || {}).forEach(([p, a]) => { if (a.usage.total) seen.add(p); }));
+  const provs = histFiltered() ? [provFilter] : [...seen].sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+  const val = (d, p) => ((d.byProvider || {})[p] || emptyAgg()).usage.total;
+  const tot = win.map((d) => provs.reduce((a, p) => a + val(d, p), 0));
+  if (!tot.some(Boolean)) return '<div class="empty">这段时间还没有用量记录。</div>';
+  const costs = win.map((d) => dayAgg(d).cost || 0), cmax = Math.max(...costs);
+  const N = win.length, max = Math.max(...tot, 1), VW = 760, VH = 240, L = 48, R = cmax ? 46 : 8, B = 26, T = 12, cw = (VW - L - R) / N, ch = VH - B - T;
+  const gap = Math.min(4, cw * 0.25);
+  let bars = '';
+  win.forEach((d, i) => {
+    let y = VH - B;
+    provs.forEach((p) => {
+      const v = val(d, p); if (!v) return;
+      const hh = v / max * ch; y -= hh;
+      bars += `<rect x="${(L + i * cw + gap / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, cw - gap).toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(3, cw / 4).toFixed(1)}" fill="${PCOLOR[p] || '#5cb43c'}" opacity="${d.date === dk(Date.now()) ? 1 : .82}"><title>${esc(d.date)} · ${esc(PNAME[p] || p)} ${fmt(v)} tokens</title></rect>`;
+    });
+  });
+  let grid = '';
+  for (let g = 0; g <= 4; g++) {
+    const y = T + ch * g / 4;
+    grid += `<line class="grid-l" x1="${L}" x2="${VW - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${y + 3}" text-anchor="end">${fmt(max * (1 - g / 4))}</text>`;
+    if (cmax) grid += `<text x="${VW - R + 6}" y="${y + 3}" text-anchor="start" fill="var(--orange)">${fmtCost(cmax * (1 - g / 4))}</text>`;
+  }
+  const every = Math.max(1, Math.ceil(N / 8));
+  win.forEach((d, i) => { if ((N - 1 - i) % every) return; const [, m, dd] = d.date.split('-'); grid += `<text x="${(L + i * cw + cw / 2).toFixed(1)}" y="${VH - 7}" text-anchor="middle">${Number(m)}/${Number(dd)}</text>`; });
+  const line = cmax ? `<path d="${costs.map((c, i) => `${i ? 'L' : 'M'}${(L + i * cw + cw / 2).toFixed(1)},${(VH - B - c / cmax * ch).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--orange)" stroke-width="1.6" stroke-dasharray="4 4" opacity=".9"/>` : '';
+  return `<svg class="chart hchart" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${grid}${bars}${line}</svg>
+    <div class="chips" style="margin-top:10px">${provs.map((p) => `<span class="chip"><i style="background:${PCOLOR[p] || '#5cb43c'}"></i>${esc(PNAME[p] || p)}</span>`).join('')}${cmax ? '<span class="chip"><i style="background:var(--orange);height:2px"></i>每日费用（右轴）</span>' : ''}</div>`;
+}
+function renderHistory() {
+  const el = $('v-history');
+  if (!hist) { el.innerHTML = '<div class="plate"><div class="empty">载入历史数据…</div></div>'; loadHistory(); return; }
+  loadHistory();
+  if (!hist.enabled) {
+    el.innerHTML = `<div class="plate"><div class="ph"><h3>历史用量</h3><span class="code">HISTORY</span></div><div class="empty">${hist.error ? '无法读取历史数据。' : '这个仪表盘没有开启历史记录。'}<div class="note" style="margin-top:8px">桌面版和命令行的 <code>web</code> / <code>both</code> 会记录每天的用量（加 <code>--no-history</code> 关闭）。</div></div></div>`;
+    return;
+  }
+  const now = Date.now(), today = dk(now), wk = dk(now - 6 * 864e5), mon = today.slice(0, 7);
+  const kd = hist.kdays.map((d) => ({ date: d.date, ...dayAgg(d) }));
+  const kT = sumAgg(kd.filter((d) => d.date === today)), kW = sumAgg(kd.filter((d) => d.date >= wk)), kM = sumAgg(kd.filter((d) => d.date.startsWith(mon)));
+  const win = hist.days.slice(-histDays), wAgg = sumAgg(win.map(dayAgg));
+  const kpi = (k, title, code, aside, a, cls = '') => `<div class="plate ${cls}"><div class="ph"><h3>${title}</h3><span class="code">${code}</span><span class="aside">${esc(aside)}</span></div>
+    <div class="big">${num(k, a.usage.total)}</div><div class="note">tokens · 估算 ${a.cost == null ? '—' : fmtCost(a.cost)}${a.acus != null ? ' · ' + fmtAcu(a.acus) : ''}</div>
+    <div style="margin-top:14px">${stacked(k, a.usage)}</div></div>`;
+  const seg = `<div class="seg hseg">${[7, 30, 90].map((n) => `<button data-hd="${n}" class="${histDays === n ? 'on' : ''}">${n} 天</button>`).join('')}</div>`;
+  // Right of the chart: source share over the window, or the token composition when only one source is in view.
+  const ps = {}; win.forEach((d) => Object.entries(d.byProvider || {}).forEach(([p, a]) => { ps[p] = (ps[p] || 0) + a.usage.total; }));
+  const pseg = Object.entries(ps).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([p, v]) => ({ l: PNAME[p] || p, c: PCOLOR[p] || '#5cb43c', v }));
+  const pp = parts(wAgg.usage), cseg = PART.map(([id, l, c]) => ({ l, c, v: pp[id] }));
+  const share = !histFiltered() && pseg.length > 1
+    ? `<div class="ph"><h3>来源占比</h3><span class="code">SHARE</span><span class="aside">近 ${histDays} 天</span></div><div class="donutwrap">${donut('hs', pseg)}${legend(pseg)}</div>`
+    : `<div class="ph"><h3>Token 构成</h3><span class="code">COMPOSITION</span><span class="aside">近 ${histDays} 天</span></div><div class="donutwrap">${donut('hc', cseg)}${legend(cseg)}</div>`;
+  const ms = (hist.byModel || []).filter((m) => m.usage.total > 0).slice(0, 8), mmax = Math.max(1, ...ms.map((m) => m.usage.total));
+  const used = win.filter((d) => dayAgg(d).usage.total > 0);
+  const peak = used.reduce((p, d) => (!p || dayAgg(d).usage.total > dayAgg(p).usage.total ? d : p), null);
+  const stat = (k, v, s) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  el.innerHTML = `<div class="grid g-k3">${kpi('h:t', '今日', 'TODAY', today, kT)}${kpi('h:w', '近 7 天', 'WEEK', `${wk.slice(5)} → ${today.slice(5)}`, kW, 'o')}${kpi('h:m', '本月', 'MONTH', mon, kM)}</div>
+    <div class="grid g-3"><div class="plate"><div class="ph"><h3>每日用量</h3><span class="code">DAILY</span><span class="aside">${seg}</span></div>${dailyChart(win)}</div>
+      <div class="plate o">${share}</div></div>
+    <div class="grid g-2"><div class="plate"><div class="ph"><h3>模型排行</h3><span class="code">MODELS</span><span class="aside">近 ${histDays} 天${histFiltered() ? ' · 全部来源' : ''}</span></div>
+      ${ms.length ? `<div class="hbar">${ms.map((m, i) => `<div class="hb"><div class="t"><b>${esc(m.model)}</b><span>${fmt(m.usage.total)} · ${m.cost == null ? '—' : (m.priced ? '' : '~') + fmtCost(m.cost)}</span></div><div class="track thin"><i style="background:${MCOLORS[i % MCOLORS.length]}" data-k="hm:${esc(m.model)}" data-w="${(m.usage.total / mmax * 100).toFixed(2)}"></i></div></div>`).join('')}</div>` : '<div class="empty">暂无模型数据</div>'}</div>
+      <div class="plate o"><div class="ph"><h3>统计</h3><span class="code">STATS</span><span class="aside">近 ${histDays} 天</span></div><div class="kpis">
+        ${stat('合计', fmt(wAgg.usage.total), `估算 ${wAgg.cost == null ? '—' : fmtCost(wAgg.cost)}${wAgg.acus != null ? ' · ' + fmtAcu(wAgg.acus) : ''}`)}
+        ${stat('日均', fmt(used.length ? wAgg.usage.total / used.length : 0), `${used.length} 天有用量`)}
+        ${stat('峰值日', peak ? fmt(dayAgg(peak).usage.total) : '—', peak ? esc(peak.date) : '—')}
+        ${stat('记录起始', hist.since ? esc(hist.since) : '—', '本机历史文件')}
+      </div></div></div>`;
+}
+
 function renderChrome() {
   const ps = state.providers;
   if (ps) {
@@ -607,7 +709,7 @@ function renderChrome() {
   $('home').textContent = state.codexHome || '';
   $('pricingNote').textContent = state.pricing ? `费用为估算（按 OpenAI / Anthropic / Google 官方 API 定价 ${state.pricing.date} 换算，以官网为准），不是账单；“~”表示部分模型未定价。订阅制不按此计费。` : '';
 }
-const RENDER = { overview: renderOverview, sessions: renderSessions, models: renderModels, sources: renderSources };
+const RENDER = { overview: renderOverview, sessions: renderSessions, models: renderModels, sources: renderSources, history: renderHistory };
 function render() {
   if (!state) return;
   renderChrome();
@@ -634,6 +736,8 @@ function setView(v, first) {
 $('nav').onclick = (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); };
 $('provSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; provFilter = b.dataset.pf; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); };
 $('views').onclick = (e) => {
+  const hd = e.target.closest('[data-hd]');
+  if (hd) { histDays = Number(hd.dataset.hd); localStorage.setItem('ctm.histDays', histDays); loadHistory(true); render(); return; }
   const pv = e.target.closest('[data-pid]');
   if (pv) { provFilter = provFilter === pv.dataset.pid ? 'all' : pv.dataset.pid; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); return; }
   const si = e.target.closest('[data-sid]');
