@@ -236,6 +236,7 @@ function attachHistory(store, opts) {
   if (opts.noHistory) return null;
   const ledger = new UsageLedger({ file: opts.historyFile || defaultLedgerFile() }).load();
   ledger.attach(store);
+  if (ledger.readOnly) console.error(`历史文件正被另一个仪表盘写入，本进程只读: ${ledger.file}`);
   process.once('exit', () => ledger.detach());
   if (opts.cmd === 'web') {
     const shutdown = (code) => {

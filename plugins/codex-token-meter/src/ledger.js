@@ -8,6 +8,17 @@ export const LEDGER_VERSION = 1;
 
 const USAGE_KEYS = ['input', 'cached', 'cacheWrite', 'output', 'reasoning', 'total'];
 const DAY_MS = 86400 * 1000;
+const LOCK_OWNERS = new Map();
+
+function processIsAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
 
 export function defaultLedgerFile(env = process.env) {
   return env.AGENT_TOKEN_METER_HISTORY || path.join(os.homedir(), '.agent-token-meter', 'history.json');
@@ -82,25 +93,42 @@ export class UsageLedger {
     this.dirty = false;
     this.detachCurrent = null;
     this.warned = false;
+    this.readOnly = false;
+    this.loadedMtimeMs = null;
+    this.lockPath = null;
+    this.lockHeld = false;
+    this.exitListener = null;
+  }
+
+  fileMtimeMs() {
+    try {
+      return fs.statSync(this.file).mtimeMs;
+    } catch {
+      return null;
+    }
   }
 
   load() {
     this.days = {};
     this.seen = {};
     this.dirty = false;
+    const loadedMtimeMs = this.fileMtimeMs();
     let parsed;
     try {
       parsed = JSON.parse(fs.readFileSync(this.file, 'utf8'));
     } catch (error) {
-      if (error.code !== 'ENOENT' && error instanceof SyntaxError) this.renameCorrupt();
+      if (!this.readOnly && error.code !== 'ENOENT' && error instanceof SyntaxError) this.renameCorrupt();
+      this.loadedMtimeMs = loadedMtimeMs;
       return this;
     }
     if (parsed?.version !== LEDGER_VERSION || !isObject(parsed.days) || !isObject(parsed.seen)) {
-      this.renameCorrupt();
+      if (!this.readOnly) this.renameCorrupt();
+      this.loadedMtimeMs = loadedMtimeMs;
       return this;
     }
     this.days = parsed.days;
     this.seen = parsed.seen;
+    this.loadedMtimeMs = loadedMtimeMs;
     return this;
   }
 
@@ -186,7 +214,7 @@ export class UsageLedger {
   }
 
   save() {
-    if (!this.dirty) return false;
+    if (this.readOnly || !this.dirty) return false;
     this.prune();
     fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.tmp`;
@@ -199,20 +227,115 @@ export class UsageLedger {
     return true;
   }
 
+  warnWriteFailure(error) {
+    if (this.warned) return;
+    this.warned = true;
+    console.error(`历史记录写入失败: ${this.file}: ${error?.message || error}`);
+  }
+
+  claimLock(lockPath) {
+    this.lockPath = lockPath;
+    this.lockHeld = true;
+    LOCK_OWNERS.set(lockPath, this);
+    this.exitListener = () => this.releaseLock();
+    process.once('exit', this.exitListener);
+  }
+
+  acquireLock() {
+    this.readOnly = false;
+    const lockPath = path.resolve(`${this.file}.lock`);
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    } catch (error) {
+      this.warnWriteFailure(error);
+      return true;
+    }
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let descriptor = null;
+      try {
+        descriptor = fs.openSync(lockPath, 'wx', 0o600);
+        fs.writeFileSync(descriptor, `${process.pid}\n`);
+        fs.closeSync(descriptor);
+        descriptor = null;
+        this.claimLock(lockPath);
+        return true;
+      } catch (error) {
+        if (descriptor !== null) {
+          try {
+            fs.closeSync(descriptor);
+          } catch {}
+          try {
+            fs.unlinkSync(lockPath);
+          } catch {}
+        }
+        if (error.code !== 'EEXIST') {
+          this.warnWriteFailure(error);
+          return true;
+        }
+      }
+
+      const localOwner = LOCK_OWNERS.get(lockPath);
+      if (localOwner && localOwner !== this) {
+        this.readOnly = true;
+        return false;
+      }
+      let pid = null;
+      try {
+        pid = Number(fs.readFileSync(lockPath, 'utf8').trim());
+      } catch {}
+      if (pid === process.pid) {
+        this.claimLock(lockPath);
+        return true;
+      }
+      if (processIsAlive(pid)) {
+        this.readOnly = true;
+        return false;
+      }
+      if (attempt === 1) {
+        this.readOnly = true;
+        return false;
+      }
+      try {
+        fs.unlinkSync(lockPath);
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          this.warnWriteFailure(error);
+          this.readOnly = true;
+          return false;
+        }
+      }
+    }
+    this.readOnly = true;
+    return false;
+  }
+
+  releaseLock() {
+    if (this.exitListener) {
+      process.off('exit', this.exitListener);
+      this.exitListener = null;
+    }
+    if (!this.lockHeld) return;
+    if (LOCK_OWNERS.get(this.lockPath) === this) LOCK_OWNERS.delete(this.lockPath);
+    try {
+      if (Number(fs.readFileSync(this.lockPath, 'utf8').trim()) === process.pid) fs.unlinkSync(this.lockPath);
+    } catch {}
+    this.lockHeld = false;
+    this.lockPath = null;
+  }
+
   observeAndSave(store) {
     try {
       this.observe(store);
       this.save();
     } catch (error) {
-      if (!this.warned) {
-        this.warned = true;
-        console.error(`历史记录写入失败: ${this.file}: ${error.message}`);
-      }
+      this.warnWriteFailure(error);
     }
   }
 
   attach(store, { debounceMs = 2000 } = {}) {
     this.detach();
+    if (!this.acquireLock()) return () => {};
     this.observeAndSave(store);
     let timer = null;
     const onChange = () => {
@@ -231,6 +354,7 @@ export class UsageLedger {
       store.off('change', onChange);
       this.observeAndSave(store);
       if (this.detachCurrent === detach) this.detachCurrent = null;
+      this.releaseLock();
     };
     this.detachCurrent = detach;
     return detach;
@@ -241,6 +365,7 @@ export class UsageLedger {
   }
 
   query({ days = 30, pricing = loadPricing({}) } = {}) {
+    if (this.readOnly && this.fileMtimeMs() !== this.loadedMtimeMs) this.load();
     const requestedDays = Number(days);
     const count = Math.min(this.retentionDays, Math.max(1, Number.isFinite(requestedDays) ? Math.floor(requestedDays) : 30));
     const now = this.now();

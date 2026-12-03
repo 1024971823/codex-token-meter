@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { UsageLedger, defaultLedgerFile, dayKey } from '../plugins/codex-token-meter/src/ledger.js';
 import { startWeb } from '../plugins/codex-token-meter/src/web.js';
@@ -253,6 +254,61 @@ test('history save failures warn once and keep attached usage in memory', async 
     detach?.();
     console.error = originalError;
   }
+});
+
+test('a second ledger is read-only and reloads after the writer saves', (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'history.json');
+  const now = localDate(2026, 5, 10);
+  const writer = new UsageLedger({ file, now: () => now });
+  const store = fakeStore();
+  const thread = addThread(store, 'shared', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+  const detachWriter = writer.attach(store);
+
+  const reader = new UsageLedger({ file, now: () => now }).load();
+  const detachReader = reader.attach(fakeStore());
+  assert.equal(reader.readOnly, true);
+
+  thread.byModel['gpt-5'] = usage(20, 0);
+  writer.observe(store);
+  writer.save();
+  const stat = fs.statSync(file);
+  fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + 2000));
+  assert.equal(reader.query({ days: 1, pricing: store.pricing }).today.usage.total, 20);
+
+  detachReader();
+  detachWriter();
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+});
+
+test('a dead writer lock is replaced', (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'history.json');
+  const lock = `${file}.lock`;
+  const deadPid = Number(execFileSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }));
+  assert.throws(() => process.kill(deadPid, 0), { code: 'ESRCH' });
+  fs.writeFileSync(lock, `${deadPid}\n`);
+
+  const ledger = new UsageLedger({ file });
+  const detach = ledger.attach(fakeStore());
+  assert.equal(ledger.readOnly, false);
+  assert.equal(Number(fs.readFileSync(lock, 'utf8').trim()), process.pid);
+  detach();
+  assert.equal(fs.existsSync(lock), false);
+});
+
+test('read-only loads leave corrupt files in place', (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'history.json');
+  fs.writeFileSync(file, '{broken json');
+  const ledger = new UsageLedger({ file });
+  ledger.readOnly = true;
+  assert.doesNotThrow(() => ledger.load());
+  assert.equal(fs.existsSync(file), true);
+  assert.equal(fs.readdirSync(dir).some((name) => name.includes('.corrupt-')), false);
 });
 
 test('web history endpoint is disabled without a ledger and omits CORS headers', async (t) => {
