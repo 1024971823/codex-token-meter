@@ -327,9 +327,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({'&':'&amp;','<':
 const base = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || p || '';
 const STATUS = { running:'运行中', done:'完成', aborted:'中断', error:'错误', idle:'空闲', waiting:'等待输入' };
 const PSTATE = { active:'活跃', connected:'已连接', installed:'已安装 · 无数据', 'not-found':'未发现', 'needs-key':'需要 API 密钥', error:'错误', connecting:'连接中', detecting:'检测中' };
-const PNAME = { codex:'Codex', claude:'Claude Code', antigravity:'Antigravity', 'devin-local':'Devin 本地', 'devin-cloud':'Devin 云端' };
-const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devin-local':'#5cb43c', 'devin-cloud':'#7f68e6' };
-const PICON = { codex:'CX', claude:'CC', antigravity:'AG', 'devin-local':'DV', 'devin-cloud':'DC' };
+const PNAME = { codex:'Codex', claude:'Claude Code', antigravity:'Antigravity', 'devin-local':'Devin 本地', 'devin-cloud':'Devin 云端', omp:'omp'};
+const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devin-local':'#5cb43c', 'devin-cloud':'#7f68e6', omp:'#e63d8f'};
+const PICON = { codex:'CX', claude:'CC', antigravity:'AG', 'devin-local':'DV', 'devin-cloud':'DC', omp:'OM'};
 const MCOLORS = ['#5cb43c', '#14a596', '#f0901e', '#3d86e8', '#7f68e6', '#df454a', '#e8b21c', '#2e8a4f', '#8a9aa1'];
 const PART = [['input', '新输入', '#14a596'], ['cached', '缓存', '#8fd3c8'], ['output', '输出', '#f0901e'], ['reasoning', '推理', '#df454a']];
 const VIEWS = { overview: ['总览', 'Overview'], sessions: ['会话与代理', 'Sessions / Agents'], models: ['模型', 'Models'], sources: ['数据来源', 'Sources'] };

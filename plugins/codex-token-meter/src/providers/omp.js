@@ -54,8 +54,10 @@ export class OmpStore extends ThreadStore {
     const cutoff = Date.now() - this.sinceMs;
     const found = [];
     for (const root of this.roots_) found.push(...walkFiles(root, /\.jsonl$/, { maxDepth: 2, minMtime: cutoff }));
-    found.sort();
+    found.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
     for (const p of found) {
+      const base = path.basename(p);
+      if (base === 'changes.jsonl' || /\/(?:blobs|local)\//.test(p)) continue;
       if (!this.files.has(p)) this.files.set(p, { offset: 0, buf: '' });
     }
     const live = new Set(found);
@@ -71,15 +73,35 @@ export class OmpStore extends ThreadStore {
   }
 
   threadFor(file) {
+    // Layout: <project>/<ts>_<sessionId>.jsonl is a main session; transcripts
+    // inside the sibling directory <ts>_<sessionId>/<Name>.jsonl are sub-agents
+    // omp spawned from it (their .md sibling is the sub-agent's task report).
+    const dir = path.basename(path.dirname(file));
+    const sub = dir.match(/^\d{4}-\d{2}-\d{2}T[\d-]+Z_([0-9a-f-]{36})$/);
     const base = path.basename(file, '.jsonl');
-    const id = base.replace(/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d+Z_/, '') || base;
+    const id = sub ? `${sub[1]}/${base}` : base.replace(/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d+Z_/, '') || base;
     let t = this.threads.get(id);
     if (!t) {
       t = newThread(id, file);
       t.sessionId = id;
       t.source = { kind: 'cli' };
+      if (sub) {
+        t.parentId = sub[1];
+        t.depth = 1;
+        t.role = 'sub-agent';
+        t.nickname = base;
+        t.source = { kind: 'subagent', subKind: 'spawned' };
+        if (!this.threads.has(sub[1])) {
+          const p = newThread(sub[1], null);
+          p.sessionId = sub[1];
+          p.source = { kind: 'cli' };
+          p.startedAt = t.startedAt;
+          this.threads.set(sub[1], p);
+        }
+      }
       this.threads.set(id, t);
     }
+    if (!sub && !t.file) t.file = file; // backfill a placeholder parent with its real file
     return t;
   }
 

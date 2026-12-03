@@ -55,6 +55,12 @@ export const PRICING = {
   'gpt-6.2-sol': { input: 2, cached: 0.1, output: 10 },
   'gpt-6-astra': { input: 10, cached: 1, output: 50 },
   'gpt-6.2-astra': { input: 8, cached: 0.4, output: 40 },
+  // Claude 5.5 family (platform.claude.com pricing, effective 2026-11-09).
+  // Opus/Sonnet 5.5 cache reads are 0.05x base input; Haiku 5.5 is tiered by
+  // prompt length — this row is the <=100k tier, large prompts cost 5x.
+  'claude-opus-5-5': { input: 4, cached: 0.2, cacheWrite: 5, output: 20 },
+  'claude-sonnet-5-5': { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 },
+  'claude-haiku-5-5': { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 },
   // Anthropic Claude (https://www.anthropic.com/pricing): cached = cache read,
   // cacheWrite = 5-minute cache write. Used for Claude Code / Antigravity.
   'claude-opus-4-5': { input: 5, cached: 0.5, cacheWrite: 6.25, output: 25 },
@@ -65,6 +71,13 @@ export const PRICING = {
   'claude-3-7-sonnet': { input: 3, cached: 0.3, cacheWrite: 3.75, output: 15 },
   'claude-haiku-4-5': { input: 1, cached: 0.1, cacheWrite: 1.25, output: 5 },
   'claude-3-5-haiku': { input: 0.8, cached: 0.08, cacheWrite: 1, output: 4 },
+  // Z.ai GLM (docs.z.ai/guides/overview/pricing, Nov 2026).
+  'glm-5.4': { input: 1.4, cached: 0.26, output: 4.4 },
+  'glm-5.3': { input: 1.4, cached: 0.26, output: 4.4 },
+  'glm-5.3-flash': { input: 0.15, cached: 0.03, output: 0.5 },
+  'glm-5.3-flashx': { input: 0.37, cached: 0.075, output: 1.25 },
+  // Amazon Ergo open-weight coding model (aws.amazon.com/products/ergo/pricing, Dec 2026).
+  'ergo-1-0': { input: 1, cached: 0.03, cacheWrite: 1.25, output: 3 },
   // Google Gemini (https://ai.google.dev/gemini-api/docs/pricing), prompts <= 200k tokens.
   // Gemini 4 prices are the introductory rates in effect through 2026-11-30
   // (they double for Carbon/Argon afterwards — this table is re-checked upstream).
@@ -101,6 +114,10 @@ export function normalizeModelName(model) {
   name = name.replace(/-\d{4}-\d{2}-\d{2}$/, '');
   // claude-sonnet-4-5-20250929 -> claude-sonnet-4-5 ; also strips Bedrock/Vertex-style prefixes.
   name = name.replace(/-\d{8}$/, '').replace(/^(?:anthropic\.|models\/)/, '').replace(/@\d{8}$/, '').replace(/-v\d+:\d+$/, '');
+  // Router/provider prefixes: z-ai/glm-5.4 -> glm-5.4, amazon/ergo-1.0 -> ergo-1.0.
+  name = name.replace(/^[a-z0-9][a-z0-9-]*\//, '');
+  // Effort/tier suffixes on Claude ids: claude-opus-5-5-high -> claude-opus-5-5.
+  name = name.replace(/^(claude-[a-z]+-\d+-\d+)-(?:x?high|max|medium|low)$/, '$1');
   return name || null;
 }
 

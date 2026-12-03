@@ -96,7 +96,7 @@ const ago = (ts) => { if (!ts) return '-'; const s = Math.max(0, Math.round((Dat
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const base = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || p || '';
 const contains = (n, id) => n.id === id || n.children.some((c) => contains(c, id));
-const PNAME = { codex:'Codex', claude:'Claude', antigravity:'Antigravity', 'devin-local':'Devin', 'devin-cloud':'Devin 云' };
+const PNAME = { codex:'Codex', claude:'Claude', antigravity:'Antigravity', 'devin-local':'Devin', 'devin-cloud':'Devin 云', omp:'omp'};
 const fmtAcu = (a) => (a === null || a === undefined ? '—' : (Math.round(a * 100) / 100) + ' ACU');
 const nodeCost = (n, sub) => (n.provider === 'devin-cloud' || (n.acus != null && !n.usage.total) ? fmtAcu(sub ? n.subtreeAcus : n.acus) : sub ? costCell(n.subtreeCost, n.subtreeCostPriced) : costCell(n.cost, n.costPriced));
 const label = (s) => s.title || base(s.cwd) || s.id.slice(-8);
@@ -127,7 +127,7 @@ function renderPicker() {
   pick.value = state.sessions.some((s) => s.id === choice) ? choice : 'auto';
 }
 
-const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devin-local':'#5cb43c', 'devin-cloud':'#7f68e6' };
+const PCOLOR = { codex:'#14a596', claude:'#f0901e', antigravity:'#3d86e8', 'devin-local':'#5cb43c', 'devin-cloud':'#7f68e6', omp:'#e63d8f'};
 const PART = [['input', '新输入', '#14a596'], ['cached', '缓存', '#8fd3c8'], ['output', '输出', '#f0901e'], ['reasoning', '推理', '#df454a']];
 const parts = (u) => ({ input: Math.max(0, u.input - u.cached), cached: u.cached, output: Math.max(0, u.output - u.reasoning), reasoning: u.reasoning });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
