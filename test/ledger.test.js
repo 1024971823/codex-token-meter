@@ -225,6 +225,37 @@ test('attach debounces change events and detach saves the final delta', async (t
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-06-10'].codex.models['gpt-5'].total, 30);
 });
 
+test('process exit flushes pending history before releasing the lock', (t) => {
+  const dir = tempDir();
+  let detach;
+  t.after(() => {
+    detach?.();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const file = path.join(dir, 'history.json');
+  const now = localDate(2026, 5, 10);
+  const ledger = new UsageLedger({ file, now: () => now });
+  const store = fakeStore();
+  const thread = addThread(store, 'exit-flush', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+  let saves = 0;
+  const save = ledger.save.bind(ledger);
+  ledger.save = () => {
+    saves++;
+    return save();
+  };
+  detach = ledger.attach(store, { debounceMs: 10000 });
+  const initialSaves = saves;
+  thread.byModel['gpt-5'] = usage(20, 0);
+  store.emit('change');
+
+  ledger.exitListener();
+  ledger.detach();
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-06-10'].codex.models['gpt-5'].total, 20);
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+  assert.equal(saves, initialSaves + 1);
+  assert.equal(ledger.exitListener, null);
+});
+
 test('history save failures warn once and keep attached usage in memory', async (t) => {
   const dir = tempDir();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

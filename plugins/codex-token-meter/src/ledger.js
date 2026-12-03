@@ -237,7 +237,7 @@ export class UsageLedger {
     this.lockPath = lockPath;
     this.lockHeld = true;
     LOCK_OWNERS.set(lockPath, this);
-    this.exitListener = () => this.releaseLock();
+    this.exitListener = () => (this.detachCurrent ? this.detachCurrent() : this.releaseLock());
     process.once('exit', this.exitListener);
   }
 
