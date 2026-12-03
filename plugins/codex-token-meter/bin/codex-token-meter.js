@@ -136,8 +136,10 @@ async function ensureWeb(opts) {
   }
   if (running) return true;
   const self = fileURLToPath(import.meta.url);
-  const args = [self, 'web', '--port', String(opts.port), '--host', opts.host, '--codex-home', opts.codexHome, '--since', String(opts.since), '--no-history'];
+  const args = [self, 'web', '--port', String(opts.port), '--host', opts.host, '--codex-home', opts.codexHome, '--since', String(opts.since)];
   if (opts.pricingFile) args.push('--pricing-file', opts.pricingFile);
+  if (opts.noHistory) args.push('--no-history');
+  if (opts.historyFile) args.push('--history-file', opts.historyFile);
   args.push('--providers', opts.providers);
   spawn(process.execPath, args, { detached: true, stdio: 'ignore' }).unref();
   for (let i = 0; i < 20; i++) {
