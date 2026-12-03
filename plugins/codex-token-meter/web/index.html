@@ -154,9 +154,9 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 /* sessions */
 .sess{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
 @media (max-width:1100px){.sess{grid-template-columns:1fr}}
-.slist{display:grid;gap:10px;position:sticky;top:0;max-height:calc(100vh - 150px);overflow:auto;padding:2px 4px 2px 2px}
+.slist{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;position:sticky;top:0;max-height:calc(100vh - 150px);overflow:auto;padding:2px 4px 2px 2px}
 .si:focus-visible{outline:2px solid var(--green);outline-offset:2px}
-.si{position:relative;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--plate);backdrop-filter:blur(10px);cursor:pointer;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
+.si{position:relative;min-width:0;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--plate);backdrop-filter:blur(10px);cursor:pointer;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
 .si:hover{transform:translateX(3px)}
 .si.on{border-color:var(--green);box-shadow:0 10px 26px -18px var(--green),var(--shadow)}
 .si.on::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:4px;border-radius:0 4px 4px 0;background:var(--green)}
