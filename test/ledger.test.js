@@ -287,6 +287,75 @@ test('history save failures warn once and keep attached usage in memory', async 
   }
 });
 
+test('a failed final save preserves dirty history across reattach', (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const historyDir = path.join(dir, 'history');
+  const movedDir = path.join(dir, 'history-saved');
+  fs.mkdirSync(historyDir);
+  const file = path.join(historyDir, 'history.json');
+  const now = localDate(2026, 5, 10);
+  const seedLedger = new UsageLedger({ file, now: () => now });
+  const seedStore = fakeStore();
+  addThread(seedStore, 'seed', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+  const detachSeed = seedLedger.attach(seedStore);
+  detachSeed();
+
+  const ledger = new UsageLedger({ file, now: () => now }).load();
+  assert.notEqual(ledger.loadedMtimeMs, null);
+  const storeA = fakeStore();
+  const threadA = addThread(storeA, 'first', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+  const originalError = console.error;
+  console.error = () => {};
+  let detach;
+  try {
+    detach = ledger.attach(storeA, { debounceMs: 10000 });
+    assert.equal(ledger.loadedMtimeMs, ledger.fileMtimeMs());
+    threadA.byModel['gpt-5'] = usage(20, 0);
+    storeA.emit('change');
+    fs.renameSync(historyDir, movedDir);
+    fs.writeFileSync(historyDir, 'not a directory');
+    detach();
+    assert.equal(ledger.dirty, true);
+
+    const storeB = fakeStore();
+    addThread(storeB, 'second', { byModel: { 'gpt-5': usage(5, 0) }, updatedAt: now });
+    detach = ledger.attach(storeB, { debounceMs: 10000 });
+    assert.equal(ledger.query({ days: 1, pricing: storeB.pricing }).today.usage.total, 35);
+  } finally {
+    detach?.();
+    console.error = originalError;
+  }
+});
+
+test('a successful save updates loaded mtime and reattach skips reload', (t) => {
+  const dir = tempDir();
+  let detach;
+  t.after(() => {
+    detach?.();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const file = path.join(dir, 'history.json');
+  const now = localDate(2026, 5, 10);
+  const ledger = new UsageLedger({ file, now: () => now });
+  let loads = 0;
+  const load = ledger.load.bind(ledger);
+  ledger.load = () => {
+    loads++;
+    return load();
+  };
+  const store = fakeStore();
+  addThread(store, 'normal-save', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+
+  detach = ledger.attach(store);
+  const savedMtime = ledger.loadedMtimeMs;
+  assert.equal(savedMtime, ledger.fileMtimeMs());
+  detach();
+  detach = ledger.attach(store);
+  assert.equal(loads, 0);
+  assert.equal(ledger.loadedMtimeMs, savedMtime);
+});
+
 test('a second ledger is read-only and reloads after the writer saves', (t) => {
   const dir = tempDir();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

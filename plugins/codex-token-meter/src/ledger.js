@@ -224,6 +224,7 @@ export class UsageLedger {
       fs.chmodSync(this.file, 0o600);
     } catch {}
     this.dirty = false;
+    this.loadedMtimeMs = this.fileMtimeMs();
     return true;
   }
 
@@ -336,7 +337,7 @@ export class UsageLedger {
   attach(store, { debounceMs = 2000 } = {}) {
     this.detach();
     if (!this.acquireLock()) return () => {};
-    if (this.fileMtimeMs() !== this.loadedMtimeMs) this.load();
+    if (!this.dirty && this.fileMtimeMs() !== this.loadedMtimeMs) this.load();
     this.observeAndSave(store);
     let timer = null;
     const onChange = () => {
