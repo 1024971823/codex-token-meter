@@ -278,7 +278,7 @@ test('history save failures warn once and keep attached usage in memory', async 
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.equal(ledger.query({ days: 1, pricing: store.pricing }).today.usage.total, 20);
     assert.equal(warnings.length, 1);
-    assert.match(warnings[0], new RegExp(`历史记录写入失败: ${ledger.file}:`));
+    assert.ok(warnings[0].includes(`历史记录写入失败: ${ledger.file}:`));
     assert.doesNotThrow(() => detach());
     assert.equal(warnings.length, 1);
   } finally {
