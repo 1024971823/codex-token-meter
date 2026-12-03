@@ -81,6 +81,7 @@ export class UsageLedger {
     this.seen = {};
     this.dirty = false;
     this.detachCurrent = null;
+    this.warned = false;
   }
 
   load() {
@@ -198,17 +199,27 @@ export class UsageLedger {
     return true;
   }
 
+  observeAndSave(store) {
+    try {
+      this.observe(store);
+      this.save();
+    } catch (error) {
+      if (!this.warned) {
+        this.warned = true;
+        console.error(`历史记录写入失败: ${this.file}: ${error.message}`);
+      }
+    }
+  }
+
   attach(store, { debounceMs = 2000 } = {}) {
     this.detach();
-    this.observe(store);
-    this.save();
+    this.observeAndSave(store);
     let timer = null;
     const onChange = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        this.observe(store);
-        this.save();
+        this.observeAndSave(store);
       }, debounceMs);
     };
     store.on('change', onChange);
@@ -218,8 +229,7 @@ export class UsageLedger {
       detached = true;
       clearTimeout(timer);
       store.off('change', onChange);
-      this.observe(store);
-      this.save();
+      this.observeAndSave(store);
       if (this.detachCurrent === detach) this.detachCurrent = null;
     };
     this.detachCurrent = detach;

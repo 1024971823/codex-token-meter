@@ -224,6 +224,37 @@ test('attach debounces change events and detach saves the final delta', async (t
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-06-10'].codex.models['gpt-5'].total, 30);
 });
 
+test('history save failures warn once and keep attached usage in memory', async (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const blocker = path.join(dir, 'notadir');
+  fs.writeFileSync(blocker, 'not a directory');
+  const now = localDate(2026, 5, 10);
+  const ledger = new UsageLedger({ file: path.join(blocker, 'history.json'), now: () => now });
+  const store = fakeStore();
+  const thread = addThread(store, 'unwritable', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+  const warnings = [];
+  const originalError = console.error;
+  console.error = (message) => warnings.push(message);
+  let detach;
+  try {
+    assert.doesNotThrow(() => {
+      detach = ledger.attach(store, { debounceMs: 10 });
+    });
+    thread.byModel['gpt-5'] = usage(20, 0);
+    assert.doesNotThrow(() => store.emit('change'));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(ledger.query({ days: 1, pricing: store.pricing }).today.usage.total, 20);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], new RegExp(`历史记录写入失败: ${ledger.file}:`));
+    assert.doesNotThrow(() => detach());
+    assert.equal(warnings.length, 1);
+  } finally {
+    detach?.();
+    console.error = originalError;
+  }
+});
+
 test('web history endpoint is disabled without a ledger and omits CORS headers', async (t) => {
   const dir = tempDir();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
