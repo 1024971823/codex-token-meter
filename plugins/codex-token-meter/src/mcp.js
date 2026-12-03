@@ -204,7 +204,7 @@ export function handleRequest(store, msg, env = process.env, ctx = {}) {
           // discoverable via tools/list _meta and resources/list alone.
           extensions: { 'io.modelcontextprotocol/ui': {} },
         },
-        serverInfo: { name: 'codex-token-meter', version: '0.4.0' },
+        serverInfo: { name: 'codex-token-meter', version: '0.6.0' },
       };
     case 'ping':
       return {};

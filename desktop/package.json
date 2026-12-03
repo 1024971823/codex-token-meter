@@ -1,7 +1,7 @@
 {
   "name": "agent-token-meter-desktop",
   "productName": "Agent Token Meter",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Standalone desktop app: live token usage, models, sub-agents and cost for Codex, Claude Code, Antigravity and Devin.",
   "main": "main.mjs",
   "desktopName": "agent-token-meter.desktop",

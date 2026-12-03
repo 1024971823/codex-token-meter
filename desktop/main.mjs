@@ -1,7 +1,7 @@
 // Agent Token Meter desktop app: runs the multi-provider hub + local dashboard
 // in the main process and shows it in a main window, an always-on-top mini
 // window and a tray menu. Everything stays on 127.0.0.1.
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -116,7 +116,8 @@ function openMain() {
     mainWin.focus();
     return mainWin;
   }
-  mainWin = new BrowserWindow({ width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Agent Token Meter', backgroundColor: '#0d1117', icon: path.join(HERE, 'build', 'icon.png'), show: !SMOKE, webPreferences: webPrefs() });
+  mainWin = new BrowserWindow({ width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Agent Token Meter', backgroundColor: '#eaeef0', icon: path.join(HERE, 'build', 'icon.png'), show: false, webPreferences: webPrefs() });
+  if (!SMOKE) mainWin.once('ready-to-show', () => mainWin.show());
   mainWin.setMenuBarVisibility(false);
   routeLinks(mainWin);
   mainWin.loadURL(`${baseUrl}/`);
@@ -135,7 +136,8 @@ function openMini() {
     miniWin.focus();
     return miniWin;
   }
-  miniWin = new BrowserWindow({ width: 360, height: 520, minWidth: 280, minHeight: 240, title: 'Agent Token Meter · Mini', backgroundColor: '#0d1117', alwaysOnTop: config.miniOnTop, skipTaskbar: false, maximizable: false, fullscreenable: false, show: !SMOKE, webPreferences: webPrefs() });
+  miniWin = new BrowserWindow({ width: 360, height: 520, minWidth: 280, minHeight: 240, title: 'Agent Token Meter · Mini', backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1619' : '#eef2f3', alwaysOnTop: config.miniOnTop, skipTaskbar: false, maximizable: false, fullscreenable: false, show: false, webPreferences: webPrefs() });
+  if (!SMOKE) miniWin.once('ready-to-show', () => miniWin.show());
   miniWin.setMenuBarVisibility(false);
   if (config.miniOnTop) miniWin.setAlwaysOnTop(true, 'floating');
   routeLinks(miniWin);

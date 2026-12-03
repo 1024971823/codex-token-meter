@@ -155,7 +155,7 @@ test('MCP stdio: panel resource and tool work over the real server process', asy
   send({ id: 3, method: 'resources/read', params: { uri: PANEL_URI } });
   send({ id: 4, method: 'tools/call', params: { name: 'token_meter_panel', arguments: {} } });
   send({ id: 5, method: 'tools/call', params: { name: 'token_usage', arguments: { session_id: ROOT } } });
-  assert.equal((await waitFor(1)).result.serverInfo.version, '0.4.0');
+  assert.equal((await waitFor(1)).result.serverInfo.version, '0.6.0');
   const tools = (await waitFor(2)).result.tools;
   assert.deepEqual(tools.map((t) => t.name), ['token_usage', 'token_meter_panel', 'token_meter_statusline']);
   const panel = (await waitFor(3)).result.contents[0];
