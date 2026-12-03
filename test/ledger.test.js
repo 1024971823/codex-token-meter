@@ -282,6 +282,40 @@ test('a second ledger is read-only and reloads after the writer saves', (t) => {
   assert.equal(fs.existsSync(`${file}.lock`), false);
 });
 
+test('a writer reloads the final history before taking over the lock', async (t) => {
+  const dir = tempDir();
+  let detachA;
+  let detachB;
+  t.after(() => {
+    detachB?.();
+    detachA?.();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const file = path.join(dir, 'history.json');
+  const now = localDate(2026, 5, 10);
+  const ledgerA = new UsageLedger({ file, now: () => now });
+  const storeA = fakeStore();
+  const threadA = addThread(storeA, 'handoff', { byModel: { 'gpt-5': usage(10, 0) }, updatedAt: now });
+  detachA = ledgerA.attach(storeA);
+
+  const ledgerB = new UsageLedger({ file, now: () => now }).load();
+  threadA.byModel['gpt-5'] = usage(20, 0);
+  storeA.emit('change');
+  detachA();
+  const stat = fs.statSync(file);
+  fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + 2000));
+
+  const storeB = fakeStore();
+  const threadB = addThread(storeB, 'handoff', { byModel: { 'gpt-5': usage(20, 0) }, updatedAt: now });
+  detachB = ledgerB.attach(storeB, { debounceMs: 10 });
+  assert.equal(ledgerB.query({ days: 1, pricing: storeB.pricing }).today.usage.total, 20);
+
+  threadB.byModel['gpt-5'] = usage(30, 0);
+  storeB.emit('change');
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-06-10'].codex.models['gpt-5'].total, 30);
+});
+
 test('a dead writer lock is replaced', (t) => {
   const dir = tempDir();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

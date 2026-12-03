@@ -336,6 +336,7 @@ export class UsageLedger {
   attach(store, { debounceMs = 2000 } = {}) {
     this.detach();
     if (!this.acquireLock()) return () => {};
+    if (this.fileMtimeMs() !== this.loadedMtimeMs) this.load();
     this.observeAndSave(store);
     let timer = null;
     const onChange = () => {
