@@ -10,6 +10,7 @@ import { runTui } from '../src/tui.js';
 import { startWeb } from '../src/web.js';
 import { fmtNum, fmtCost } from '../src/format.js';
 import { runMcp } from '../src/mcp.js';
+import { UsageLedger, defaultLedgerFile } from '../src/ledger.js';
 
 const SELF_NAME = path.basename(process.argv[1] || '').replace(/\.(c|m)?js$/, '');
 const MULTI_DEFAULT = process.env.AGENT_TOKEN_METER_DEFAULT === 'all' || SELF_NAME.startsWith('agent-token-meter');
@@ -23,6 +24,7 @@ const HELP = `codex-token-meter / agent-token-meter — 实时查看 Codex、Cla
   codex-token-meter both           同时启动网页仪表盘和终端面板
   codex-token-meter json           输出一次 JSON 快照 (给脚本 / Codex skill 用)
   codex-token-meter summary        输出一次文本摘要
+  codex-token-meter history        查看持久化的历史用量
   codex-token-meter mini           打开悬浮小窗 (跟随当前 Codex 会话, 可置顶)
   codex-token-meter ensure-web     若仪表盘未运行则在后台启动 (插件 hook 使用)
   codex-token-meter mcp            stdio MCP 服务 (Codex CLI 状态栏 + token_usage 工具, 插件使用)
@@ -36,8 +38,10 @@ const HELP = `codex-token-meter / agent-token-meter — 实时查看 Codex、Cla
   --since <hours>      载入最近多少小时的会话 (默认 24)
   --open               启动网页后自动打开浏览器
   --all                终端面板显示所有会话而不仅是活跃会话
-  --limit <n>          summary / json 最多显示多少个会话 (默认 summary 5, json 20)
+  --limit <n>          summary / json 最多显示多少个会话; history 显示最近多少天 (默认 summary 5, json 20, history 14)
   --pricing-file <f>   自定义定价 JSON 文件 (覆盖内置 OpenAI 定价; 也可用 $CODEX_TOKEN_METER_PRICING 环境变量传 JSON)
+  --history-file <f>   持久化历史用量文件 (默认 $AGENT_TOKEN_METER_HISTORY 或 ~/.agent-token-meter/history.json)
+  --no-history         web / both 不记录历史用量
   --focus              ensure-web: 从 stdin 读取 Codex hook 输入, 把该会话设为悬浮窗跟随的会话
 
 费用为估算 (按 OpenAI 定价换算, 详见 README “费用估算”), 不是账单; 未知模型不显示费用。
@@ -57,6 +61,9 @@ function parseArgs(argv) {
     else if (a === '--all') opts.all = true;
     else if (a === '--limit') opts.limit = Number(next());
     else if (a === '--pricing-file') opts.pricingFile = next();
+    else if (a === '--history-file') opts.historyFile = next();
+    else if (a === '--no-history') opts.noHistory = true;
+    else if (a === '--json') opts.json = true;
     else if (a === '--focus') opts.focus = true;
     else if (a === '--providers') opts.providers = next();
     else if (!a.startsWith('-')) opts.cmd = a;
@@ -129,7 +136,7 @@ async function ensureWeb(opts) {
   }
   if (running) return true;
   const self = fileURLToPath(import.meta.url);
-  const args = [self, 'web', '--port', String(opts.port), '--host', opts.host, '--codex-home', opts.codexHome, '--since', String(opts.since)];
+  const args = [self, 'web', '--port', String(opts.port), '--host', opts.host, '--codex-home', opts.codexHome, '--since', String(opts.since), '--no-history'];
   if (opts.pricingFile) args.push('--pricing-file', opts.pricingFile);
   args.push('--providers', opts.providers);
   spawn(process.execPath, args, { detached: true, stdio: 'ignore' }).unref();
@@ -167,10 +174,10 @@ function openMini(url) {
 const sameProviders = (h, opts) => parseProviders(opts.providers).every((id) => (h.providers || ['codex']).includes(id));
 const sameHome = (h, opts) => (!h.codexHome || path.resolve(h.codexHome) === path.resolve(opts.codexHome)) && sameProviders(h, opts);
 
-async function web(store, opts, { quiet = false } = {}) {
+async function web(store, opts, { quiet = false, ledger } = {}) {
   const url = `http://${opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host}:${opts.port}`;
   try {
-    await startWeb(store, opts);
+    await startWeb(store, { ...opts, ledger });
   } catch (e) {
     const running = e.code === 'EADDRINUSE' ? await runningMeter(opts.host, opts.port) : null;
     if (running && !sameHome(running, opts)) {
@@ -210,6 +217,37 @@ function printSummary(snap, limit = 5) {
   }
 }
 
+function printHistory(history, requestedLimit = 14) {
+  const limit = Number.isFinite(Number(requestedLimit)) ? Math.max(1, Math.floor(Number(requestedLimit))) : 14;
+  const line = (label, agg) => {
+    const acus = agg.acus == null ? '' : ` · ${fmtNum(agg.acus)} ACU`;
+    console.log(`${label}: ${fmtNum(agg.usage.total)} tokens · ${fmtCost(agg.cost)}${acus}`);
+  };
+  line('今天', history.today);
+  line('近 7 天', history.week);
+  line('本月', history.month);
+  console.log('每日:');
+  for (const day of history.days.slice(-limit)) console.log(`  ${day.date}: ${fmtNum(day.usage.total)} tokens · ${fmtCost(day.cost)}`);
+  console.log('模型 Top 5:');
+  for (const model of history.byModel.slice(0, 5)) console.log(`  ${model.model}: ${fmtNum(model.usage.total)} tokens · ${fmtCost(model.cost)}`);
+}
+
+function attachHistory(store, opts) {
+  if (opts.noHistory) return null;
+  const ledger = new UsageLedger({ file: opts.historyFile || defaultLedgerFile() }).load();
+  ledger.attach(store);
+  process.once('exit', () => ledger.detach());
+  if (opts.cmd === 'web') {
+    const shutdown = (code) => {
+      ledger.detach();
+      process.exit(code);
+    };
+    process.once('SIGINT', () => shutdown(130));
+    process.once('SIGTERM', () => shutdown(143));
+  }
+  return ledger;
+}
+
 const opts = parseArgs(process.argv.slice(2));
 // Codex starts MCP servers with a minimal environment. If CODEX_HOME was not forwarded, an installed
 // plugin lives at <codex home>/plugins/cache/<marketplace>/<plugin>/<version>, so derive it from there.
@@ -243,18 +281,30 @@ switch (opts.cmd) {
     await store.loadOnce();
     printSummary(store.snapshot({ limit: opts.limit || 20 }), opts.limit);
     break;
-  case 'web':
+  case 'history': {
+    const ledger = new UsageLedger({ file: opts.historyFile || defaultLedgerFile() }).load();
+    const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.floor(opts.limit)) : 14;
+    const history = ledger.query({ days: limit, pricing: store.pricing });
+    if (opts.json) console.log(JSON.stringify(history, null, 2));
+    else printHistory(history, limit);
+    break;
+  }
+  case 'web': {
+    const ledger = attachHistory(store, opts);
     store.start();
-    if (!(await web(store, opts))) {
+    if (!(await web(store, opts, { ledger }))) {
       store.stop();
       process.exit(0);
     }
     break;
-  case 'both':
+  }
+  case 'both': {
+    const ledger = attachHistory(store, opts);
     store.start();
-    await web(store, opts, { quiet: true });
+    await web(store, opts, { quiet: true, ledger });
     runTui(store, { showAll: opts.all });
     break;
+  }
   case 'ensure-web': {
     const input = opts.focus ? await readStdin() : '';
     const ok = await ensureWeb(opts);

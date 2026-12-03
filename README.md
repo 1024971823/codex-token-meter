@@ -168,6 +168,12 @@ node plugins/codex-token-meter/bin/codex-token-meter.js both     # 同时启动�
 
 选项：`--codex-home <dir>`、`--port <n>`（默认 4399）、`--host <addr>`（默认 127.0.0.1）、`--since <小时>`（默认 24）、`--open`、`--all`、`--pricing-file <文件>`（自定义定价，见「费用估算」）。
 
+### 历史用量
+
+`web`、`both` 和桌面版会按本地日期、数据来源和模型保存 token 用量及 ACU；不会保存提示词或文件内容。命令行默认写入 `~/.agent-token-meter/history.json`（可用 `$AGENT_TOKEN_METER_HISTORY` 或 `--history-file <文件>` 修改），桌面版写入应用 user-data 目录下的 `history.json`。命令行可用 `--no-history` 禁止记录；历史保留 400 天。
+
+运行 `agent-token-meter history` 可查看今天、近 7 天、本月、每日趋势和用量最高的模型；加 `--json` 输出 JSON。首次运行只会回填 `--since` 小时范围内的会话。
+
 ## 作为 Codex 插件安装
 
 ```bash

@@ -29,7 +29,7 @@ export function redactAccountData(snap) {
   };
 }
 
-export function startWeb(store, { port = 4399, host = '127.0.0.1' } = {}) {
+export function startWeb(store, { port = 4399, host = '127.0.0.1', ledger } = {}) {
   const clients = new Set();
   // The session the user last interacted with in Codex (reported by the plugin hooks).
   let focus = null;
@@ -73,6 +73,12 @@ export function startWeb(store, { port = 4399, host = '127.0.0.1' } = {}) {
       const snap = snapshot(Number(url.searchParams.get('limit')) || 30);
       const crossOrigin = req.headers.origin && !isSameOrigin(req.headers.origin, req.headers.host);
       return res.end(JSON.stringify(crossOrigin ? redactAccountData(snap) : snap));
+    }
+    if (url.pathname === '/api/history' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      if (!ledger) return res.end(JSON.stringify({ enabled: false }));
+      const days = url.searchParams.has('days') ? Number(url.searchParams.get('days')) : 30;
+      return res.end(JSON.stringify(ledger.query({ days, pricing: store.pricing })));
     }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
