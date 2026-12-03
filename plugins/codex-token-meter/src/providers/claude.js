@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ThreadStore, newThread, tailJsonl, walkFiles } from '../threads.js';
+import { ThreadStore, newThread, tailJsonl, walkFiles, emptyUsage, addUsage } from '../threads.js';
 
 export function claudeRoots(env = process.env) {
   if (env.CLAUDE_CONFIG_DIR) {
@@ -134,7 +134,8 @@ export class ClaudeStore extends ThreadStore {
   agentName(file, agentId) {
     try {
       const meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8'));
-      return meta.agentType || meta.subagent_type || meta.description || meta.name || agentId;
+      const base = meta.description || meta.name || meta.agentType || meta.subagent_type || agentId;
+      return meta.workflowPhase ? `${base} · ${meta.workflowPhase}` : base;
     } catch {
       return agentId.replace(/^agent-/, 'agent ');
     }
@@ -147,7 +148,14 @@ export class ClaudeStore extends ThreadStore {
     } catch {
       return false;
     }
-    if (!rec || typeof rec !== 'object' || (rec.type !== 'assistant' && rec.type !== 'user')) return false;
+    if (!rec || typeof rec !== 'object') return false;
+    if (rec.type === 'cost-state' && rec.sessionId) {
+      const t = this.threadFor(file, st, rec);
+      this.applyCostState(t, rec);
+      t.updatedAt = Math.max(t.updatedAt || 0, Date.parse(rec.timestamp) || Date.now());
+      return true;
+    }
+    if (rec.type !== 'assistant' && rec.type !== 'user') return false;
     const t = this.threadFor(file, st, rec);
     const ts = Date.parse(rec.timestamp) || Date.now();
     if (rec.cwd) t.cwd = rec.cwd;
@@ -162,7 +170,7 @@ export class ClaudeStore extends ThreadStore {
     if (msg.model && msg.model !== '<synthetic>') t.model = msg.model;
     t.status = msg.stop_reason === 'end_turn' ? 'done' : 'running';
     t.updatedAt = Math.max(t.updatedAt || 0, ts);
-    if (!msg.usage) return true;
+    if (!msg.usage || t.hasCostState) return true;
     const key = msg.id ? `${msg.id}:${rec.requestId || ''}${rec.requestId ? '' : `:${rec.sessionId}:${rec.timestamp}`}` : null;
     if (key) {
       if (this.seen.has(key)) return true;
@@ -173,6 +181,27 @@ export class ClaudeStore extends ThreadStore {
     t.lastContextTokens = usage.input;
     this.applyDelta(t, usage, ts, t.model);
     return true;
+  }
+
+  /** cost-state is cumulative session-wide (sub-agents included), so it replaces
+   *  whatever was accumulated from per-message rows instead of adding to it. */
+  applyCostState(t, rec) {
+    const byModel = {};
+    for (const [rawKey, u] of Object.entries(rec.modelUsage || {})) {
+      const model = rawKey.replace(/\[.*\]$/, ''); // claude-sonnet-5[1m] -> claude-sonnet-5
+      const input = (u.inputTokens || 0) + (u.cacheReadInputTokens || 0) + (u.cacheCreationInputTokens || 0);
+      const output = (u.outputTokens || 0) + (u.thinkingTokens || 0);
+      const row = { input, cached: u.cacheReadInputTokens || 0, cacheWrite: u.cacheCreationInputTokens || 0, output, reasoning: u.thinkingTokens || 0, total: input + output };
+      byModel[model] = addUsage(byModel[model] || emptyUsage(), row);
+    }
+    if (!Object.keys(byModel).length) return;
+    let total = emptyUsage();
+    for (const row of Object.values(byModel)) total = addUsage(total, row);
+    t.usage = total;
+    t.byModel = byModel;
+    t.hasCostState = true;
+    t.hasUsageRecords = true;
+    if (!t.model) t.model = Object.keys(byModel)[0];
   }
 
   poll() {

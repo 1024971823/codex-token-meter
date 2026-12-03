@@ -172,6 +172,28 @@ test('omp usage normalize folds cache into input', () => {
   assert.deepEqual(normalizeOmpUsage({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 }), { input: 130, cached: 100, cacheWrite: 20, output: 5, reasoning: 0, total: 135 });
 });
 
+test('claude: cost-state replaces message usage; sub-agent meta names prefer description', () => {
+  const dir = tmp();
+  const proj = path.join(dir, 'projects', 'p');
+  fs.mkdirSync(proj, { recursive: true });
+  const now = new Date().toISOString();
+  const lines = [
+    { type: 'assistant', sessionId: 's1', timestamp: now, message: { id: 'm1', model: 'claude-sonnet-5', usage: { input_tokens: 100, output_tokens: 10 } } },
+    { type: 'cost-state', sessionId: 's1', timestamp: now, totalCostUSD: 1.5, modelUsage: { 'claude-sonnet-5': { inputTokens: 1000, outputTokens: 200, cacheReadInputTokens: 9000, cacheCreationInputTokens: 0, thinkingTokens: 50 }, 'claude-opus-5[1m]': { inputTokens: 500, outputTokens: 100 } } },
+    // later assistant rows must not double-count on top of cost-state
+    { type: 'assistant', sessionId: 's1', timestamp: now, message: { id: 'm2', model: 'claude-sonnet-5', usage: { input_tokens: 777, output_tokens: 77 } } },
+  ];
+  fs.writeFileSync(path.join(proj, 's1.jsonl'), lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const store = new ClaudeStore({ roots: [dir], sinceHours: 1e7 }).loadOnce();
+  const [sess] = store.snapshot().sessions;
+  assert.equal(sess.usage.input, 1000 + 9000 + 500);
+  assert.equal(sess.usage.output, 200 + 50 + 100);
+  assert.equal(sess.usage.cached, 9000);
+  assert.deepEqual(Object.keys(sess.byModel).sort(), ['claude-opus-5', 'claude-sonnet-5']);
+  assert.equal(sess.byModel['claude-sonnet-5'].reasoning, 50);
+  store.stop();
+});
+
 test('devin local: tolerant session-folder reader sums usage and ACUs once', () => {
   const dir = tmp();
   const s1 = path.join(dir, 'cli', 'sessions', 's1');
