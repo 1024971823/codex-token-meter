@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ClaudeStore, claudePathInfo } from '../plugins/codex-token-meter/src/providers/claude.js';
 import { AntigravityStore, normalizeAntigravityModel } from '../plugins/codex-token-meter/src/providers/antigravity.js';
 import { DevinLocalStore, normalizeAnyUsage } from '../plugins/codex-token-meter/src/providers/devin-local.js';
+import { OmpStore, normalizeOmpUsage } from '../plugins/codex-token-meter/src/providers/omp.js';
 import { DevinCloudStore } from '../plugins/codex-token-meter/src/providers/devin-cloud.js';
 import { Hub, parseProviders } from '../plugins/codex-token-meter/src/hub.js';
 import { startWeb, redactAccountData } from '../plugins/codex-token-meter/src/web.js';
@@ -133,6 +134,42 @@ test('antigravity: placeholder model ids resolve to the slug embedded in generat
   assert.ok(!Object.keys(s.byModel).some((k) => k.includes('1427')));
   assert.equal(s.usage.total, 920);
   store.stop();
+});
+
+test('omp: reads session JSONL with message + model_usage records', () => {
+  const dir = tmp();
+  const proj = path.join(dir, '-Projects-demo');
+  fs.mkdirSync(proj, { recursive: true });
+  const usage = (input, output, cacheRead = 0) => ({ input, output, cacheRead, cacheWrite: 0, totalTokens: input + output + cacheRead, cost: { total: 0 } });
+  const now = new Date().toISOString();
+  const lines = [
+    { type: 'title', title: 'demo session' },
+    { type: 'session', id: 'sess-1', timestamp: now, cwd: '/w/demo' },
+    { type: 'model_change', model: 'devin/swe-2-1' },
+    { type: 'message', id: 'm1', timestamp: now, message: { role: 'user', content: 'hi' } },
+    { type: 'message', id: 'm2', timestamp: now, message: { role: 'assistant', provider: 'devin', model: 'swe-2-1', usage: usage(1000, 200, 8000) } },
+    { type: 'message', id: 'm3', timestamp: now, message: { role: 'assistant', provider: 'devin', model: 'swe-2-1', usage: usage(2000, 300) } },
+    { type: 'model_usage', id: 'u1', timestamp: now, purpose: 'recap', provider: 'devin', model: 'swe-2-1', usage: usage(500, 100) },
+  ];
+  fs.writeFileSync(path.join(proj, '2026-12-01T02-00-00-000Z_sess-1.jsonl'), lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const store = new OmpStore({ roots: [dir], sinceHours: 1e7 }).loadOnce();
+  const [s] = store.snapshot().sessions;
+  assert.equal(s.provider, 'omp');
+  assert.equal(s.title, 'demo session');
+  assert.equal(s.cwd, '/w/demo');
+  assert.equal(s.model, 'swe-2-1');
+  // m2: input 1000+8000 cached + out 200; m3: 2000+300; recap: 500+100
+  assert.equal(s.usage.input, 1000 + 8000 + 2000 + 500);
+  assert.equal(s.usage.cached, 8000);
+  assert.equal(s.usage.output, 600);
+  assert.equal(s.usage.total, 12100);
+  assert.equal(s.requests, 3);
+  assert.equal(s.contextUsed, 2000); // last main-turn input side
+  store.stop();
+});
+
+test('omp usage normalize folds cache into input', () => {
+  assert.deepEqual(normalizeOmpUsage({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 }), { input: 130, cached: 100, cacheWrite: 20, output: 5, reasoning: 0, total: 135 });
 });
 
 test('devin local: tolerant session-folder reader sums usage and ACUs once', () => {
@@ -290,7 +327,7 @@ test('hub: detects every provider, merges sessions and serves them over the dash
   const hub = new Hub({
     codexHome: path.join(HERE, 'fixtures'),
     sinceHours: 1e7,
-    roots: { claude: [CLAUDE], antigravity: [ag], devinLocal: [path.join(empty, 'missing')], devinDesktop: [] },
+    roots: { claude: [CLAUDE], antigravity: [ag], devinLocal: [path.join(empty, 'missing')], devinDesktop: [], omp: [] },
     devin: { apiKey: 'cog_test' },
     fetchImpl: fakeDevinApi(),
   });
@@ -310,7 +347,7 @@ test('hub: detects every provider, merges sessions and serves them over the dash
   const server = await startWeb(hub, { port: 0 });
   const { port } = server.address();
   const body = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
-  assert.equal(body.providers.length, 5);
+  assert.equal(body.providers.length, 6);
   assert.ok(body.sessions.some((s) => s.provider === 'claude'));
   server.close();
   hub.stop();
@@ -326,7 +363,7 @@ test('hub: --limit caps the merged list unless perProvider is set', async () => 
 
 test('hub: provider list parsing', () => {
   assert.deepEqual(parseProviders('codex,devin'), ['codex', 'devin-local', 'devin-cloud']);
-  assert.equal(parseProviders('all').length, 5);
+  assert.equal(parseProviders('all').length, 6);
   assert.throws(() => parseProviders('cursor'), /unknown provider/);
 });
 

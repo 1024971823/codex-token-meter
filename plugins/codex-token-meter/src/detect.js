@@ -26,6 +26,11 @@ export const TOOLS = {
     bins: ['devin'],
     apps: [{ label: 'Devin Desktop', re: /^Devin(\.exe)?$/ }, { label: 'Devin CLI', re: /^devin(\.exe)?$/ }],
   },
+  omp: {
+    name: 'omp',
+    bins: ['omp'],
+    apps: [{ label: 'omp', re: /^omp(\.exe)?$/ }],
+  },
 };
 
 /** Absolute paths of `names` found on PATH (or in ~/.local/bin). */

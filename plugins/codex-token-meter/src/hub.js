@@ -11,10 +11,11 @@ import { ClaudeStore, claudeRoots } from './providers/claude.js';
 import { AntigravityStore, antigravityRoots } from './providers/antigravity.js';
 import { DevinLocalStore, devinDataRoots } from './providers/devin-local.js';
 import { DevinCloudStore } from './providers/devin-cloud.js';
+import { OmpStore, ompRoots } from './providers/omp.js';
 import { detectTool, runningProcesses } from './detect.js';
 import { sqliteBackend } from './sqlite.js';
 
-export const PROVIDER_IDS = ['codex', 'claude', 'antigravity', 'devin-local', 'devin-cloud'];
+export const PROVIDER_IDS = ['codex', 'claude', 'antigravity', 'devin-local', 'devin-cloud', 'omp'];
 
 export const PROVIDER_META = {
   codex: { name: 'Codex', tool: 'codex', surfaces: 'CLI · Desktop · IDE' },
@@ -22,6 +23,7 @@ export const PROVIDER_META = {
   antigravity: { name: 'Antigravity', tool: 'antigravity', surfaces: 'IDE · CLI' },
   'devin-local': { name: 'Devin (local)', tool: 'devin', surfaces: 'CLI · Desktop' },
   'devin-cloud': { name: 'Devin (cloud)', tool: null, surfaces: 'Web · Slack · Desktop · API' },
+  omp: { name: 'omp', tool: 'omp', surfaces: 'CLI' },
 };
 
 export function parseProviders(value) {
@@ -55,6 +57,7 @@ export class Hub extends EventEmitter {
       claude: () => new ClaudeStore({ ...common, roots: roots.claude || claudeRoots() }),
       antigravity: () => new AntigravityStore({ ...common, roots: roots.antigravity || antigravityRoots() }),
       'devin-local': () => new DevinLocalStore({ ...common, roots: roots.devinLocal || devinDataRoots(), desktopRoots: roots.devinDesktop }),
+      omp: () => new OmpStore({ ...common, roots: roots.omp || ompRoots() }),
       'devin-cloud': () =>
         new DevinCloudStore({
           ...common,
