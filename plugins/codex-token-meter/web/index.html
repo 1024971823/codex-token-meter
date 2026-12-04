@@ -774,11 +774,9 @@ function connect() {
 /* ---------- boot sequence (special video 「莱茵生命：访问」 style) ---------- */
 function boot() {
   const el = $('boot');
-  // Plays once ever per browser (localStorage persists across restarts —
-  // sessionStorage would replay it on every new window). ?boot=1 replays it.
-  const replay = /[?&]boot=1/.test(location.search);
-  if (reduced || document.hidden || (!replay && localStorage.getItem('ctm.booted')) || /[?&]noboot/.test(location.search)) { el.remove(); return; }
-  localStorage.setItem('ctm.booted', '1');
+  // Plays on every open — that's the product requirement. ?noboot skips it,
+  // clicking or pressing any key skips it too.
+  if (reduced || document.hidden || /[?&]noboot/.test(location.search)) { el.remove(); return; }
   el.hidden = false;
   const lines = ['<b>【请求访问】</b> R.L. 内部资料档案 · TOKEN TELEMETRY', '<b>【身份信息确认】</b> 访客：博士 · 权限等级 LV-3', '<b>【链路检测】</b> Codex / Claude Code / Antigravity / Devin', '欢迎访问莱茵生命内部资料档案。'];
   $('bootLines').innerHTML = lines.map((l, i) => `<div style="animation-delay:${0.35 + i * 0.45}s">› ${l}</div>`).join('');
