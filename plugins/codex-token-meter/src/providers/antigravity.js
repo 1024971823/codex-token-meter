@@ -174,6 +174,23 @@ export async function readConversation(file) {
       });
     const steps = tables.has('steps') ? rows('SELECT idx, metadata FROM steps ORDER BY idx ASC', parseStep) : [];
     const gens = rows('SELECT idx, data FROM gen_metadata ORDER BY idx ASC', parseGeneration);
+    // Sub-agent conversations have no title in conversation_summaries; their
+    // assigned task shows up in early step blobs as a {"focus":"..."} JSON or
+    // as the first title of the execution plan {"steps":[{"title":"..."}]}.
+    let taskText = null;
+    if (tables.has('steps')) {
+      for (const r of db.all('SELECT metadata FROM steps ORDER BY idx ASC LIMIT 12')) {
+        if (!r.metadata) continue;
+        const text = Buffer.from(r.metadata).toString('latin1');
+        const focus = text.match(/"focus"\s*:\s*"((?:[^"\\]|\\.){8,200})"/);
+        const plan = text.includes('"steps"') && text.match(/"title"\s*:\s*"((?:[^"\\]|\\.){8,140})"/);
+        const hit = (focus && focus[1]) || (plan && plan[1]);
+        if (hit) {
+          taskText = hit.replace(/\\["\/bfnrt]/g, ' ').replace(/\\u[0-9a-fA-F]{4}/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+          break;
+        }
+      }
+    }
     // Generation blobs carry the real model slug next to `model_enum`; step blobs
     // don't. Learn modelId/enum -> slug from generations so step-level usage
     // (whose usage blob only has the numeric modelId) resolves to real names too.
@@ -208,7 +225,7 @@ export async function readConversation(file) {
       push(g.usage, current, g.ts, ids);
       g.retries.forEach((u) => push(u, current, g.ts, []));
     }
-    return { events: events.sort((a, b) => a.ts - b.ts), startedAt: trajectoryTs };
+    return { events: events.sort((a, b) => a.ts - b.ts), startedAt: trajectoryTs, taskText };
   } finally {
     db.close();
   }
@@ -225,6 +242,41 @@ const signature = (file) => {
   };
   return `${st(file)}|${st(`${file}-wal`)}`;
 };
+
+/** Reads <root>/../conversation_summaries.db for every conversations root:
+ *  id -> { title, parentId, depth, agentName }. This is where the IDE records
+ *  conversation titles and the parent linkage of spawned sub-agent runs. */
+export async function readConversationSummaries(roots) {
+  const out = new Map();
+  for (const root of roots) {
+    const file = path.join(path.dirname(root.replace(/[\/]$/, '')), 'conversation_summaries.db');
+    if (!fs.existsSync(file)) continue;
+    let db;
+    try {
+      db = await openReadOnly(file);
+    } catch {
+      db = null;
+    }
+    if (!db) continue;
+    try {
+      const tables = new Set(db.all("SELECT name FROM sqlite_master WHERE type='table'").map((r) => r.name));
+      if (!tables.has('conversation_summaries')) continue;
+      for (const r of db.all('SELECT conversation_id, title, agent_name, parent_conversation_id, nesting_depth FROM conversation_summaries')) {
+        out.set(r.conversation_id, {
+          title: r.title || null,
+          agentName: r.agent_name || null,
+          parentId: r.parent_conversation_id || null,
+          depth: r.nesting_depth || 0,
+        });
+      }
+    } catch {
+      // a half-written summaries db should never kill the refresh cycle
+    } finally {
+      db.close();
+    }
+  }
+  return out;
+}
 
 export class AntigravityStore extends ThreadStore {
   constructor({ roots = antigravityRoots(), sinceHours = 24, scanMs = 3000, pricingFile, pricing } = {}) {
@@ -268,6 +320,7 @@ export class AntigravityStore extends ThreadStore {
   async refreshNow() {
     let changed = false;
     const live = new Set();
+    const summaries = await readConversationSummaries(this.roots_).catch(() => new Map());
     for (const file of this.listDatabases()) {
       const id = path.basename(file, '.db');
       live.add(id);
@@ -306,14 +359,36 @@ export class AntigravityStore extends ThreadStore {
       } catch {}
       t.updatedAt = Math.max(t.updatedAt || 0, mtime);
       t.status = Date.now() - t.updatedAt < ACTIVE_MS ? 'running' : 'done';
+      const summary = summaries.get(id);
+      const title = summary?.title || conv.taskText || null;
+      if (title) {
+        t.title = title;
+        t.nickname = title;
+      }
+      if (summary?.parentId) {
+        t.parentId = summary.parentId;
+        t.depth = summary.depth || 1;
+        t.role = 'sub-agent';
+        t.source = { kind: 'subagent', subKind: 'task' };
+        t.nickname = title || conv.taskText || id.slice(0, 8);
+        if (!this.threads.has(summary.parentId)) {
+          const p = newThread(summary.parentId, null);
+          p.sessionId = summary.parentId;
+          p.source = { kind: 'ide' };
+          p.startedAt = t.startedAt;
+          this.threads.set(summary.parentId, p);
+        }
+      }
       this.threads.set(id, t);
       changed = true;
     }
     for (const id of [...this.threads.keys()]) {
-      if (!live.has(id)) {
-        this.threads.delete(id);
-        changed = true;
-      }
+      if (live.has(id)) continue;
+      const t = this.threads.get(id);
+      // keep placeholder parents whose children are still in the window
+      if (t && !t.file && [...this.threads.values()].some((c) => c.parentId === id)) continue;
+      this.threads.delete(id);
+      changed = true;
     }
     if (changed) this.bump();
     return changed;
