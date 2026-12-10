@@ -34,9 +34,22 @@ export function startWeb(store, { port = 4399, host = '127.0.0.1', ledger } = {}
   // The session the user last interacted with in Codex (reported by the plugin hooks).
   let focus = null;
   // Per-provider limit so a busy source cannot crowd the others out of the dashboard's provider filter.
-  const snapshot = (limit = 30) => ({ ...store.snapshot({ limit, perProvider: true }), focus });
+  // Sparklines render at ~96px wide, so 48 history points are plenty — the raw
+  // 120-point arrays are the single largest part of the payload. Trimmed here,
+  // recursively, once per broadcast instead of inside the stores.
+  const slim = (nodes) => nodes.map((n) => ({
+    ...n,
+    history: Array.isArray(n.history) && n.history.length > 48 ? n.history.slice(-48) : n.history,
+    children: Array.isArray(n.children) ? slim(n.children) : n.children,
+  }));
+  const snapshot = (limit = 30) => {
+    const snap = store.snapshot({ limit, perProvider: true });
+    return { ...snap, sessions: slim(snap.sessions || []), focus };
+  };
   let pending = null;
+  const lastVersionRef = { v: -1 };
   const broadcast = () => {
+    lastVersionRef.v = store.version;
     const data = `data: ${JSON.stringify(snapshot())}\n\n`;
     for (const res of clients) {
       try {
@@ -136,7 +149,7 @@ export function startWeb(store, { port = 4399, host = '127.0.0.1', ledger } = {}
         timers.forEach(clearInterval);
         clearTimeout(pending);
       });
-      timers.push(setInterval(() => { if (clients.size) broadcast(); }, 1000).unref());
+      timers.push(setInterval(() => { if (clients.size && store.version !== lastVersionRef.v) push(); }, 1000).unref());
       timers.push(setInterval(() => {
         for (const res of clients) {
           try {

@@ -27,7 +27,7 @@ test('panel tool: thread + global entrypoints on one UI resource, token_usage st
   assert.equal(tools[0].name, 'token_usage');
   assert.equal(tools[0]._meta['openai/ui'], undefined);
   const statusline = tools.find((t) => t.name === 'token_meter_statusline');
-  assert.deepEqual(statusline._meta['openai/ui'].entrypoints, [{ type: 'statusline', resourceUri: STATUSLINE_URI }]);
+  assert.deepEqual(statusline._meta['openai/ui'].entrypoints, [{ type: 'statusline' }]);
   const panel = tools.find((t) => t.name === 'token_meter_panel');
   assert.equal(panel, PANEL_TOOL);
   // Title must describe the view, not repeat the plugin name (spec guidance).

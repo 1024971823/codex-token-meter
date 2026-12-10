@@ -38,7 +38,7 @@ test('MCP server advertises a statusline entrypoint and reads it for the request
   assert.equal(tools[0]._meta['openai/ui'], undefined);
   const statuslineTool = tools.find((t) => t.name === 'token_meter_statusline');
   assert.ok(statuslineTool);
-  assert.deepEqual(statuslineTool._meta['openai/ui'].entrypoints, [{ type: 'statusline', resourceUri: STATUSLINE_URI }]);
+  assert.deepEqual(statuslineTool._meta['openai/ui'].entrypoints, [{ type: 'statusline' }]);
   assert.equal(tools[0]._meta['openai/outputTemplate'], WIDGET_URI);
 
   const child = spawn(process.execPath, [BIN, 'mcp', '--codex-home', HOME, '--since', '1e7'], { stdio: ['pipe', 'pipe', 'inherit'] });

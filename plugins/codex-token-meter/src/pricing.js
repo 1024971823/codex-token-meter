@@ -81,8 +81,8 @@ export const PRICING = {
   // Google Gemini (https://ai.google.dev/gemini-api/docs/pricing), prompts <= 200k tokens.
   // Gemini 4 prices are the introductory rates in effect through 2026-11-30
   // (they double for Carbon/Argon afterwards — this table is re-checked upstream).
-  'gemini-4-carbon': { input: 2, cached: 0.1, output: 10 },
-  'gemini-4-argon': { input: 2, cached: 0.1, output: 10 },
+  'gemini-4-carbon': { input: 4, cached: 0.2, output: 20 }, // standard rates since 2026-12-01 (intro ended)
+  'gemini-4-argon': { input: 4, cached: 0.2, output: 20 }, // argon calls route to carbon from 2026-12-15
   'gemini-4-neon': { input: 3, cached: 0.15, output: 15 },
   'gemini-4-hydrogen': { input: 1.5, cached: 0.075, output: 7.5 },
   'gemini-3.1-pro': { input: 2, cached: 0.2, output: 12 },

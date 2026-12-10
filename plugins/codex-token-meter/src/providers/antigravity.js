@@ -148,8 +148,11 @@ const toUsage = (u) => {
   return { input, cached: u.cacheRead, cacheWrite: u.cacheWrite, output, reasoning: u.reasoning, total: input + output };
 };
 
-/** Reads one conversation database into usage events [{ ts, model, usage }]. */
-export async function readConversation(file) {
+/** Reads one conversation database into usage events [{ ts, model, usage }].
+ *  Pass { afterStep, afterGen } to only read rows newer than the cursors —
+ *  idx values are monotonic per database, so rows already consumed never
+ *  need re-parsing. Returns maxStep/maxGen for cursor bookkeeping. */
+export async function readConversation(file, { afterStep = -1, afterGen = -1, seen = new Set() } = {}) {
   const db = await openReadOnly(file);
   if (!db) throw Object.assign(new Error('no SQLite backend (needs Node >= 22.13 or the sql.js package)'), { code: 'NO_SQLITE' });
   try {
@@ -172,13 +175,13 @@ export async function readConversation(file) {
           return [];
         }
       });
-    const steps = tables.has('steps') ? rows('SELECT idx, metadata FROM steps ORDER BY idx ASC', parseStep) : [];
-    const gens = rows('SELECT idx, data FROM gen_metadata ORDER BY idx ASC', parseGeneration);
+    const steps = tables.has('steps') ? rows(`SELECT idx, metadata FROM steps WHERE idx > ${afterStep | 0} ORDER BY idx ASC`, parseStep) : [];
+    const gens = rows(`SELECT idx, data FROM gen_metadata WHERE idx > ${afterGen | 0} ORDER BY idx ASC`, parseGeneration);
     // Sub-agent conversations have no title in conversation_summaries; their
     // assigned task shows up in early step blobs as a {"focus":"..."} JSON or
     // as the first title of the execution plan {"steps":[{"title":"..."}]}.
     let taskText = null;
-    if (tables.has('steps')) {
+    if (tables.has('steps') && afterStep < 0) {
       for (const r of db.all('SELECT metadata FROM steps ORDER BY idx ASC LIMIT 12')) {
         if (!r.metadata) continue;
         const text = Buffer.from(r.metadata).toString('latin1');
@@ -200,7 +203,6 @@ export async function readConversation(file) {
       for (const id of [g.modelId, g.usage?.modelId]) if (id) learned.set(id, g.slug);
       if (g.enumName) learned.set(g.enumName, g.slug);
     }
-    const seen = new Set();
     const events = [];
     const stem = path.basename(file, '.db');
     let current = null;
@@ -225,7 +227,9 @@ export async function readConversation(file) {
       push(g.usage, current, g.ts, ids);
       g.retries.forEach((u) => push(u, current, g.ts, []));
     }
-    return { events: events.sort((a, b) => a.ts - b.ts), startedAt: trajectoryTs, taskText };
+    const maxStep = steps.length ? Math.max(...steps.map((x) => x.idx)) : afterStep;
+    const maxGen = gens.length ? Math.max(...gens.map((x) => x.idx)) : afterGen;
+    return { events: events.sort((a, b) => a.ts - b.ts), startedAt: trajectoryTs, taskText, maxStep, maxGen };
   } finally {
     db.close();
   }
@@ -285,6 +289,8 @@ export class AntigravityStore extends ThreadStore {
     this.scanMs = scanMs;
     this.sigs = new Map();
     this.errors = new Map();
+    this.cursors = new Map(); // file -> { step, gen }
+    this.seenByFile = new Map(); // file -> Set of usage ids (FIFO-capped)
     this.busy = null;
   }
 
@@ -336,18 +342,43 @@ export class AntigravityStore extends ThreadStore {
       this.sigs.set(file, sig);
       let conv;
       try {
-        conv = await readConversation(file);
+        const cur = this.cursors.get(file) || { step: -1, gen: -1 };
+        let seen = this.seenByFile.get(file);
+        if (!seen) {
+          seen = new Set();
+          this.seenByFile.set(file, seen);
+        }
+        conv = await readConversation(file, { afterStep: cur.step, afterGen: cur.gen, seen });
+        // generation blobs can reference steps consumed in an earlier refresh;
+        // cap the dedupe memory while keeping enough tail to catch those stragglers
+        if (seen.size > 20000) {
+          const keep = [...seen].slice(-10000);
+          seen.clear();
+          keep.forEach((x) => seen.add(x));
+        }
         this.errors.delete(file);
       } catch (e) {
         this.errors.set(file, e.message);
         continue;
       }
-      if (!conv || !conv.events.length) continue;
-      const t = newThread(id, file);
-      t.sessionId = id;
-      t.source = { kind: path.basename(path.dirname(path.dirname(file))).replace(/^\./, '') || 'antigravity' };
-      t.provider = t.source.kind;
-      t.startedAt = conv.startedAt || conv.events[0].ts;
+      if (!conv) continue;
+      if (conv.maxStep != null) {
+        const cur = this.cursors.get(file) || { step: -1, gen: -1 };
+        this.cursors.set(file, { step: Math.max(cur.step, conv.maxStep), gen: Math.max(cur.gen, conv.maxGen ?? -1) });
+      }
+      if (!conv.events.length) {
+        // nothing new — still refresh status/mtime below via the existing thread
+        if (!this.threads.has(id)) continue;
+      }
+      let t = this.threads.get(id);
+      if (!t) {
+        t = newThread(id, file);
+        t.sessionId = id;
+        t.source = { kind: path.basename(path.dirname(path.dirname(file))).replace(/^\./, '') || 'antigravity' };
+        t.provider = t.source.kind;
+      }
+      if (conv.startedAt && !t.startedAt) t.startedAt = conv.startedAt;
+      if (!t.startedAt && conv.events.length) t.startedAt = conv.events[0].ts;
       for (const ev of conv.events) {
         t.model = ev.model;
         this.applyDelta(t, ev.usage, ev.ts, ev.model);
@@ -388,6 +419,10 @@ export class AntigravityStore extends ThreadStore {
       // keep placeholder parents whose children are still in the window
       if (t && !t.file && [...this.threads.values()].some((c) => c.parentId === id)) continue;
       this.threads.delete(id);
+      if (t?.file) {
+        this.cursors.delete(t.file);
+        this.seenByFile.delete(t.file);
+      }
       changed = true;
     }
     if (changed) this.bump();

@@ -14,6 +14,22 @@ export const subUsage = (a, b) => Object.fromEntries(USAGE_KEYS.map((k) => [k, M
 
 /** First-user-message style title: collapses whitespace, rejects XML-ish
  *  harness wrappers (<environment_context>, <local-command-*> …), truncates. */
+/** Adds to a Set with FIFO eviction beyond cap — dedupe sets otherwise grow
+ *  without bound for the lifetime of long-running sessions. */
+export function cappedAdd(set, key, cap = 20000) {
+  if (set.has(key)) return false;
+  set.add(key);
+  if (set.size > cap) {
+    const drop = set.size - (cap / 2 | 0);
+    let i = 0;
+    for (const v of set) {
+      set.delete(v);
+      if (++i >= drop) break;
+    }
+  }
+  return true;
+}
+
 export function cleanTitle(text, max = 80) {
   if (!text) return null;
   const t = String(text).replace(/\s+/g, ' ').trim();
@@ -85,7 +101,8 @@ export function tailJsonl(files, onLine) {
       st.offset = size;
       const lines = (st.buf + chunk.toString('utf8')).split('\n');
       st.buf = lines.pop();
-      for (const line of lines) if (line.trim() && onLine(p, st, line)) changed = true;
+      if (st.buf.length > 4 * 1024 * 1024) st.buf = st.buf.slice(-1024); // drop pathological partial lines
+      for (const line of lines) if (line.trim() && line.length < 4 * 1024 * 1024 && onLine(p, st, line)) changed = true;
     } finally {
       fs.closeSync(fd);
     }

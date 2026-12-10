@@ -25,7 +25,15 @@ const configFile = () => path.join(app.getPath('userData'), 'config.json');
 
 function readConfig() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(configFile(), 'utf8')) };
+    const cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(configFile(), 'utf8')) };
+    // Migration: the persisted provider list is a frozen snapshot from first run,
+    // so newly introduced providers (e.g. omp) never appear. There is no UI to
+    // remove providers, so a missing id means "didn't exist yet", not "removed" —
+    // union the persisted list with everything currently known.
+    if (Array.isArray(cfg.providers)) {
+      cfg.providers = PROVIDER_IDS.filter((id) => cfg.providers.includes(id) || !cfg.providersSealed);
+    }
+    return cfg;
   } catch {
     return { ...DEFAULTS };
   }

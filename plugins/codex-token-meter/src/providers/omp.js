@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ThreadStore, newThread, tailJsonl, walkFiles } from '../threads.js';
+import { ThreadStore, newThread, tailJsonl, walkFiles, cappedAdd } from '../threads.js';
 
 const ACTIVE_MS = 90 * 1000;
 
@@ -145,10 +145,7 @@ export class OmpStore extends ThreadStore {
       t.status = Date.now() - (t.updatedAt || 0) < ACTIVE_MS ? 'running' : 'done';
       if (!msg.usage || typeof msg.usage.input !== 'number') return true;
       const key = rec.id ? `msg:${rec.id}` : null;
-      if (key) {
-        if (this.seen.has(key)) return true;
-        this.seen.add(key);
-      }
+      if (key && !cappedAdd(this.seen, key)) return true;
       const usage = normalizeOmpUsage(msg.usage);
       if (!usage.total) return true;
       t.lastContextTokens = usage.input;
@@ -160,10 +157,7 @@ export class OmpStore extends ThreadStore {
       // consumption, counted under the same session.
       if (!rec.usage || typeof rec.usage.input !== 'number') return false;
       const key = rec.id ? `mu:${rec.id}` : null;
-      if (key) {
-        if (this.seen.has(key)) return true;
-        this.seen.add(key);
-      }
+      if (key && !cappedAdd(this.seen, key)) return true;
       const usage = normalizeOmpUsage(rec.usage);
       if (!usage.total) return true;
       if (rec.model) t.model = rec.model;

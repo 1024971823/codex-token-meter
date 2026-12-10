@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ThreadStore, newThread, tailJsonl, walkFiles, emptyUsage, addUsage, cleanTitle } from '../threads.js';
+import { ThreadStore, newThread, tailJsonl, walkFiles, emptyUsage, addUsage, cleanTitle, cappedAdd } from '../threads.js';
 
 export function claudeRoots(env = process.env) {
   if (env.CLAUDE_CONFIG_DIR) {
@@ -194,8 +194,7 @@ export class ClaudeStore extends ThreadStore {
     if (!msg.usage || t.hasCostState) return true;
     const key = msg.id ? `${msg.id}:${rec.requestId || ''}${rec.requestId ? '' : `:${rec.sessionId}:${rec.timestamp}`}` : null;
     if (key) {
-      if (this.seen.has(key)) return true;
-      this.seen.add(key);
+      if (!cappedAdd(this.seen, key)) return true;
     }
     const usage = normalizeClaudeUsage(msg.usage);
     if (usage.total === 0) return true;

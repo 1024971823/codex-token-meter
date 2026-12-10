@@ -806,6 +806,7 @@ function background() {
   const pulses = [];
   let last = 0;
   function frame(ts) {
+    if (document.hidden) { requestAnimationFrame(frame); return; }
     if (!document.hidden && ts - last > 33) {
       last = ts;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(grid, 0, 0); ctx.scale(dpr, dpr);

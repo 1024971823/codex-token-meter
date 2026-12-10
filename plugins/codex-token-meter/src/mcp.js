@@ -82,7 +82,7 @@ export const STATUSLINE_TOOL = {
   annotations: { readOnlyHint: true },
   _meta: {
     ui: { resourceUri: STATUSLINE_URI },
-    'openai/ui': { entrypoints: [{ type: 'statusline', resourceUri: STATUSLINE_URI }] },
+    'openai/ui': { entrypoints: [{ type: 'statusline' }] },
   },
 };
 
