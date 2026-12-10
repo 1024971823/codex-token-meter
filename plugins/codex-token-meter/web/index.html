@@ -692,7 +692,7 @@ function renderHistory() {
   const peak = used.reduce((p, d) => (!p || dayAgg(d).usage.total > dayAgg(p).usage.total ? d : p), null);
   const stat = (k, v, s) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   el.innerHTML = `<div class="grid g-k3">${kpi('h:t', '今日', 'TODAY', today, kT)}${kpi('h:w', '近 7 天', 'WEEK', `${wk.slice(5)} → ${today.slice(5)}`, kW, 'o')}${kpi('h:m', '本月', 'MONTH', mon, kM)}</div>
-    <div class="grid g-3"><div class="plate"><div class="ph"><h3>每日用量</h3><span class="code">DAILY</span><span class="aside">${seg}</span></div>${dailyChart(win)}</div>
+    <div class="grid g-3"><div class="plate"><div class="ph"><h3>每日用量</h3><span class="code">DAILY</span><span class="aside">${seg}<button data-histcsv="1" title="导出当前窗口为 CSV" style="margin-left:8px">CSV</button></span></div>${dailyChart(win)}</div>
       <div class="plate o">${share}</div></div>
     <div class="grid g-2"><div class="plate"><div class="ph"><h3>模型排行</h3><span class="code">MODELS</span><span class="aside">近 ${histDays} 天${histFiltered() ? ' · 全部来源' : ''}</span></div>
       ${ms.length ? `<div class="hbar">${ms.map((m, i) => `<div class="hb"><div class="t"><b>${esc(m.model)}</b><span>${fmt(m.usage.total)} · ${m.cost == null ? '—' : (m.priced ? '' : '~') + fmtCost(m.cost)}</span></div><div class="track thin"><i style="background:${MCOLORS[i % MCOLORS.length]}" data-k="hm:${esc(m.model)}" data-w="${(m.usage.total / mmax * 100).toFixed(2)}"></i></div></div>`).join('')}</div>` : '<div class="empty">暂无模型数据</div>'}</div>
@@ -746,6 +746,19 @@ $('nav').onclick = (e) => { const b = e.target.closest('button'); if (b) setView
 $('provSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; provFilter = b.dataset.pf; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); };
 $('views').oninput = (e) => { if (e.target && e.target.id === 'ssearch') { searchQuery = e.target.value; renderSessions(); } };
 $('views').onclick = (e) => {
+  if (e.target.closest('[data-histcsv]')) {
+    if (!hist) return;
+    const win2 = hist.days.slice(-histDays);
+    const provs = [...new Set(win2.flatMap((d) => Object.keys(d.byProvider || {})))].sort();
+    const rows = [['date', 'input', 'cache_write', 'cache_read', 'output', 'total', 'cost_usd', ...provs.map((x) => 'tokens_' + x)]];
+    win2.forEach((d) => { const a = dayAgg(d);
+      rows.push([d.date, a.usage.input, a.usage.cacheWrite, a.usage.cacheRead, a.usage.output, a.usage.total, a.cost == null ? '' : a.cost.toFixed(4), ...provs.map((x) => (d.byProvider && d.byProvider[x] ? d.byProvider[x].usage.total : 0))]); });
+    const csv = rows.map((r) => r.join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: `token-usage-${histDays}d.csv` });
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return;
+  }
   const hd = e.target.closest('[data-hd]');
   if (hd) { histDays = Number(hd.dataset.hd); localStorage.setItem('ctm.histDays', histDays); loadHistory(true); render(); return; }
   const pv = e.target.closest('[data-pid]');
