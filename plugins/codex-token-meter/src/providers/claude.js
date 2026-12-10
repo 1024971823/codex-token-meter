@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ThreadStore, newThread, tailJsonl, walkFiles, emptyUsage, addUsage } from '../threads.js';
+import { ThreadStore, newThread, tailJsonl, walkFiles, emptyUsage, addUsage, cleanTitle } from '../threads.js';
 
 export function claudeRoots(env = process.env) {
   if (env.CLAUDE_CONFIG_DIR) {
@@ -34,6 +34,17 @@ export function claudePathInfo(file) {
   if (si >= 2) return { sessionId: rel[si - 1], agentId: name, project: rel[0] };
   if (rel.length === 2) return { sessionId: name, agentId: null, project: rel[0] };
   return { sessionId: rel[rel.length - 2] || name, agentId: null, project: rel[0] };
+}
+
+function msg0content(rec) {
+  const c = (rec.message || {}).content;
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) {
+    for (const b of c) {
+      if (b && typeof b === 'object' && typeof b.text === 'string') return b.text;
+    }
+  }
+  return null;
 }
 
 export class ClaudeStore extends ThreadStore {
@@ -155,12 +166,22 @@ export class ClaudeStore extends ThreadStore {
       t.updatedAt = Math.max(t.updatedAt || 0, Date.parse(rec.timestamp) || Date.now());
       return true;
     }
+    if (rec.type === 'custom-title' && rec.customTitle) {
+      const t = this.threadFor(file, st, rec);
+      t.title = cleanTitle(rec.customTitle) || t.title;
+      return true;
+    }
     if (rec.type !== 'assistant' && rec.type !== 'user') return false;
     const t = this.threadFor(file, st, rec);
     const ts = Date.parse(rec.timestamp) || Date.now();
     if (rec.cwd) t.cwd = rec.cwd;
     if (rec.version && !t.provider) t.provider = `claude-code ${rec.version}`;
     if (rec.type === 'user') {
+      if (!t.title) {
+        const c = msg0content(rec);
+        const title = cleanTitle(c);
+        if (title) t.title = title;
+      }
       t.status = 'running';
       t.updatedAt = Math.max(t.updatedAt || 0, ts);
       if (t.parentId && this.threads.get(t.parentId)) this.threads.get(t.parentId).status = 'running';

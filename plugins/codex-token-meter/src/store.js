@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ThreadStore, newThread, tailJsonl, emptyUsage, addUsage } from './threads.js';
+import { ThreadStore, newThread, tailJsonl, emptyUsage, addUsage , cleanTitle } from './threads.js';
 
 export { emptyUsage, addUsage };
 
@@ -210,6 +210,20 @@ export class RolloutStore extends ThreadStore {
           return true;
         default:
           return false;
+      }
+    }
+
+    // First real user message becomes the session title. Harness-wrapped text
+    // (<environment_context> …) is rejected inside cleanTitle.
+    if (rec.type === 'response_item' && payload.type === 'message' && payload.role === 'user' && !t.title) {
+      const blocks = Array.isArray(payload.content) ? payload.content : typeof payload.content === 'string' ? [{ text: payload.content }] : [];
+      for (const b of blocks) {
+        const text = b && typeof b === 'object' ? b.text : null;
+        const title = cleanTitle(typeof text === 'string' ? text : null);
+        if (title) {
+          t.title = title;
+          return true;
+        }
       }
     }
     return false;

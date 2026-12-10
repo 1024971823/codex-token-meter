@@ -194,6 +194,30 @@ test('claude: cost-state replaces message usage; sub-agent meta names prefer des
   store.stop();
 });
 
+test('claude: custom-title and first user message become session titles', () => {
+  const dir = tmp();
+  const proj = path.join(dir, 'projects', 'p');
+  fs.mkdirSync(proj, { recursive: true });
+  const now = new Date().toISOString();
+  const lines = [
+    { type: 'user', sessionId: 's1', timestamp: now, message: { role: 'user', content: '<local-command-caveat>noise</local-command-caveat>' } },
+    { type: 'user', sessionId: 's1', timestamp: now, message: { role: 'user', content: [{ type: 'text', text: 'fix the sensor timeout bug' }] } },
+    { type: 'assistant', sessionId: 's1', timestamp: now, message: { id: 'm1', model: 'claude-sonnet-5', usage: { input_tokens: 5, output_tokens: 2 } } },
+  ];
+  fs.writeFileSync(path.join(proj, 's1.jsonl'), lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const lines2 = [
+    { type: 'custom-title', sessionId: 's2', customTitle: 'My explicit session name', timestamp: now },
+    { type: 'user', sessionId: 's2', timestamp: now, message: { role: 'user', content: 'fallback text' } },
+    { type: 'assistant', sessionId: 's2', timestamp: now, message: { id: 'm1', model: 'claude-sonnet-5', usage: { input_tokens: 5, output_tokens: 2 } } },
+  ];
+  fs.writeFileSync(path.join(proj, 's2.jsonl'), lines2.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const store = new ClaudeStore({ roots: [dir], sinceHours: 1e7 }).loadOnce();
+  const byId = Object.fromEntries(store.snapshot().sessions.map((x) => [x.id, x]));
+  assert.equal(byId.s1.title, 'fix the sensor timeout bug');
+  assert.equal(byId.s2.title, 'My explicit session name');
+  store.stop();
+});
+
 test('devin local: tolerant session-folder reader sums usage and ACUs once', () => {
   const dir = tmp();
   const s1 = path.join(dir, 'cli', 'sessions', 's1');

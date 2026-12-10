@@ -12,6 +12,15 @@ export const emptyUsage = () => ({ input: 0, cached: 0, cacheWrite: 0, output: 0
 export const addUsage = (a, b) => Object.fromEntries(USAGE_KEYS.map((k) => [k, (a[k] || 0) + (b[k] || 0)]));
 export const subUsage = (a, b) => Object.fromEntries(USAGE_KEYS.map((k) => [k, Math.max(0, (a[k] || 0) - (b[k] || 0))]));
 
+/** First-user-message style title: collapses whitespace, rejects XML-ish
+ *  harness wrappers (<environment_context>, <local-command-*> …), truncates. */
+export function cleanTitle(text, max = 80) {
+  if (!text) return null;
+  const t = String(text).replace(/\s+/g, ' ').trim();
+  if (!t || t.startsWith('<')) return null;
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
 export function newThread(id, file) {
   return {
     id,
