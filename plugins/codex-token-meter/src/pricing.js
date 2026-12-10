@@ -59,6 +59,12 @@ export const PRICING = {
   // Opus/Sonnet 5.5 cache reads are 0.05x base input; Haiku 5.5 is tiered by
   // prompt length — this row is the <=100k tier, large prompts cost 5x.
   'claude-opus-5-5': { input: 4, cached: 0.2, cacheWrite: 5, output: 20 },
+  'claude-fable-5-2': { input: 8, cached: 0.2, cacheWrite: 10, output: 40 },
+  'claude-opus-5': { input: 5, cached: 0.5, cacheWrite: 6.25, output: 25 },
+  'claude-sonnet-5': { input: 2, cached: 0.2, cacheWrite: 2.5, output: 10 },
+  // MiniMax open platform (platform.minimax.io/docs/pricing): m4 cache write = input rate.
+  'minimax-m4': { input: 0.8, cached: 0.05, cacheWrite: 0.8, output: 3.1 },
+  'minimax-m3.1-flash': { input: 0.15, cached: 0.015, cacheWrite: 0.15, output: 0.6 },
   'claude-sonnet-5-5': { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 },
   'claude-haiku-5-5': { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 },
   // Anthropic Claude (https://www.anthropic.com/pricing): cached = cache read,
@@ -117,7 +123,7 @@ export function normalizeModelName(model) {
   // Router/provider prefixes: z-ai/glm-5.4 -> glm-5.4, amazon/ergo-1.0 -> ergo-1.0.
   name = name.replace(/^[a-z0-9][a-z0-9-]*\//, '');
   // Effort/tier suffixes on Claude ids: claude-opus-5-5-high -> claude-opus-5-5.
-  name = name.replace(/^(claude-[a-z]+-\d+-\d+)-(?:x?high|max|medium|low)$/, '$1');
+  name = name.replace(/^(claude-[a-z]+-\d+(?:-\d+)?)-(?:x?high|max|medium|low)$/, '$1');
   return name || null;
 }
 
