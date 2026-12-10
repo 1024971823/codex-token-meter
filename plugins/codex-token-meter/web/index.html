@@ -161,6 +161,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 #ssearch{width:100%;box-sizing:border-box;background:rgba(0,0,0,.35);border:1px solid rgba(127,127,127,.4);color:inherit;padding:8px 10px;font:inherit;font-size:13px;outline:none;position:sticky;top:0;z-index:2}
 .si:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .si{position:relative;min-width:0;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--plate);backdrop-filter:blur(10px);cursor:pointer;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
+.si{content-visibility:auto;contain-intrinsic-size:auto 92px}
 .si:hover{transform:translateX(3px)}
 .si.on{border-color:var(--green);box-shadow:0 10px 26px -18px var(--green),var(--shadow)}
 .si.on::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:4px;border-radius:0 4px 4px 0;background:var(--green)}
@@ -662,7 +663,7 @@ function dailyChart(win) {
   win.forEach((d, i) => { if ((N - 1 - i) % every) return; const [, m, dd] = d.date.split('-'); grid += `<text x="${(L + i * cw + cw / 2).toFixed(1)}" y="${VH - 7}" text-anchor="middle">${Number(m)}/${Number(dd)}</text>`; });
   const line = cmax ? `<path d="${costs.map((c, i) => `${i ? 'L' : 'M'}${(L + i * cw + cw / 2).toFixed(1)},${(VH - B - c / cmax * ch).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--orange)" stroke-width="1.6" stroke-dasharray="4 4" opacity=".9"/>` : '';
   return `<svg class="chart hchart" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${grid}${bars}${line}</svg>
-    <div class="chips" style="margin-top:10px">${provs.map((p) => `<span class="chip"><i style="background:${PCOLOR[p] || '#5cb43c'}"></i>${esc(PNAME[p] || p)}</span>`).join('')}${cmax ? '<span class="chip"><i style="background:var(--orange);height:2px"></i>每日费用（右轴）</span>' : ''}</div>`;
+    <div class="chips" style="margin-top:10px">${provs.map((p) => `<span class="chip hprov" data-hpf="${esc(p)}" title="点击只看该来源，再点清除" style="cursor:pointer${provFilter === p ? ';outline:1px solid var(--orange)' : ''}"><i style="background:${PCOLOR[p] || '#5cb43c'}"></i>${esc(PNAME[p] || p)}</span>`).join('')}${cmax ? '<span class="chip"><i style="background:var(--orange);height:2px"></i>每日费用（右轴）</span>' : ''}</div>`;
 }
 function renderHistory() {
   const el = $('v-history');
@@ -691,7 +692,7 @@ function renderHistory() {
   const used = win.filter((d) => dayAgg(d).usage.total > 0);
   const peak = used.reduce((p, d) => (!p || dayAgg(d).usage.total > dayAgg(p).usage.total ? d : p), null);
   const stat = (k, v, s) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-  el.innerHTML = `<div class="grid g-k3">${kpi('h:t', '今日', 'TODAY', today, kT)}${kpi('h:w', '近 7 天', 'WEEK', `${wk.slice(5)} → ${today.slice(5)}`, kW, 'o')}${kpi('h:m', '本月', 'MONTH', mon, kM)}</div>
+  el.innerHTML = `${histFiltered() ? `<div class="plate" style="padding:10px 14px;display:flex;align-items:center;gap:10px"><span class="chip hprov" data-hpf="${esc(provFilter)}" style="cursor:pointer"><i style="background:${PCOLOR[provFilter] || '#5cb43c'}"></i>${esc(PNAME[provFilter] || provFilter)}</span><span class="note">历史已按该来源过滤 — 点击芯片或来源卡片可清除</span></div>` : ''}<div class="grid g-k3">${kpi('h:t', '今日', 'TODAY', today, kT)}${kpi('h:w', '近 7 天', 'WEEK', `${wk.slice(5)} → ${today.slice(5)}`, kW, 'o')}${kpi('h:m', '本月', 'MONTH', mon, kM)}</div>
     <div class="grid g-3"><div class="plate"><div class="ph"><h3>每日用量</h3><span class="code">DAILY</span><span class="aside">${seg}<button data-histcsv="1" title="导出当前窗口为 CSV" style="margin-left:8px">CSV</button></span></div>${dailyChart(win)}</div>
       <div class="plate o">${share}</div></div>
     <div class="grid g-2"><div class="plate"><div class="ph"><h3>模型排行</h3><span class="code">MODELS</span><span class="aside">近 ${histDays} 天${histFiltered() ? ' · 全部来源' : ''}</span></div>
@@ -759,6 +760,8 @@ $('views').onclick = (e) => {
     link.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     return;
   }
+  const hpf = e.target.closest('[data-hpf]');
+  if (hpf) { provFilter = provFilter === hpf.dataset.hpf ? 'all' : hpf.dataset.hpf; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); return; }
   const hd = e.target.closest('[data-hd]');
   if (hd) { histDays = Number(hd.dataset.hd); localStorage.setItem('ctm.histDays', histDays); loadHistory(true); render(); return; }
   const pv = e.target.closest('[data-pid]');
