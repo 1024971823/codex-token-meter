@@ -158,6 +158,7 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 .sess{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
 @media (max-width:1100px){.sess{grid-template-columns:1fr}}
 .slist{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;position:sticky;top:0;max-height:calc(100vh - 150px);overflow:auto;padding:2px 4px 2px 2px}
+#ssearch{width:100%;box-sizing:border-box;background:rgba(0,0,0,.35);border:1px solid rgba(127,127,127,.4);color:inherit;padding:8px 10px;font:inherit;font-size:13px;outline:none;position:sticky;top:0;z-index:2}
 .si:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .si{position:relative;min-width:0;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--plate);backdrop-filter:blur(10px);cursor:pointer;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
 .si:hover{transform:translateX(3px)}
@@ -350,6 +351,7 @@ const subCount = (n) => n.children.reduce((a, c) => a + 1 + subCount(c), 0);
 const parts = (u) => ({ input: Math.max(0, u.input - u.cached), cached: u.cached, output: Math.max(0, u.output - u.reasoning), reasoning: u.reasoning });
 
 let provFilter = localStorage.getItem('ctm.provider') || 'all';
+let searchQuery = '';
 let view = localStorage.getItem('ctm.view') || 'overview';
 if (!VIEWS[view]) view = 'overview';
 let selSession = localStorage.getItem('ctm.dash.session') || '';
@@ -539,13 +541,20 @@ function agentCard(n) {
 function renderSessions() {
   const keep = [...document.querySelectorAll('#v-sessions .slist, #v-sessions .topo')].map((el) => [el.scrollTop, el.scrollLeft]);
   const ae = document.activeElement, focusSid = ae && ae.closest && ae.closest('#v-sessions') && ae.dataset.sid;
+  const foc = document.activeElement && document.activeElement.id === 'ssearch' ? document.activeElement.selectionStart : null;
   renderSessionsInner();
   if (focusSid) { const el = document.querySelector(`#v-sessions [data-sid="${CSS.escape(focusSid)}"]`); if (el) el.focus({ preventScroll: true }); }
   document.querySelectorAll('#v-sessions .slist, #v-sessions .topo').forEach((el, i) => { if (keep[i]) [el.scrollTop, el.scrollLeft] = keep[i]; });
+  if (foc != null) { const inp = $('ssearch'); if (inp) { inp.focus(); inp.setSelectionRange(foc, foc); } }
+}
+function searchMatch(x, q) {
+  const hay = [x.title, x.cwd, x.id, x.model, ...(Object.keys(x.byModel || {}))].filter(Boolean).join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
 }
 function renderSessionsInner() {
-  const ss = visibleSessions();
-  if (!ss.length) { $('v-sessions').innerHTML = `<div class="plate"><div class="empty">还没有会话。${state.providers ? '运行 Codex / Claude Code / Antigravity / Devin' : '运行 codex'} 后这里会实时显示。</div></div>`; return; }
+  const all = visibleSessions();
+  const ss = searchQuery.trim() ? all.filter((x) => searchMatch(x, searchQuery.trim())) : all;
+  if (!ss.length) { $('v-sessions').innerHTML = `<div class="plate"><div class="empty">${searchQuery.trim() ? '没有匹配的会话。' : `还没有会话。${state.providers ? '运行 Codex / Claude Code / Antigravity / Devin' : '运行 codex'} 后这里会实时显示。`}</div></div>`; return; }
   let s = ss.find((x) => x.id === selSession) || ss[0];
   const list = ss.map((x) => { let run = false; walkAll([x], (n) => { if (n.status === 'running') run = true; });
     return `<div class="si ${x === s ? 'on' : ''}" data-sid="${esc(x.id)}" tabindex="0" role="button" aria-pressed="${x === s}"><div class="h">${x.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[x.provider]}">${PICON[x.provider]}</span>` : ''}<span class="t">${esc(label(x))}</span><span class="sl ${run ? 'running' : esc(x.status)}"></span></div>
@@ -554,7 +563,7 @@ function renderSessionsInner() {
   const u = s.subtreeUsage, agents = []; walkAll([s], (n) => agents.push(n));
   let reqs = 0; agents.forEach((n) => { reqs += n.requests || 0; });
   const segs = PART.map(([id, l, c]) => ({ l, c, v: parts(u)[id] }));
-  $('v-sessions').innerHTML = `<div class="sess"><div class="slist">${list}</div><div class="detail">
+  $('v-sessions').innerHTML = `<div class="sess"><div class="slist"><input id="ssearch" type="search" placeholder="搜索会话：标题 / 目录 / 模型…" value="${esc(searchQuery)}" autocomplete="off" spellcheck="false">${list}</div><div class="detail">
     <div class="plate"><div class="dh">${s.provider && state.providers ? `<span class="badge" style="background:${PCOLOR[s.provider]}">${esc(PNAME[s.provider] || s.provider)}</span>` : ''}<h2>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(label(s))}</a>` : esc(label(s))}</h2></div>
       <div class="dmeta">${s.cwd && s.title ? esc(s.cwd) + ' · ' : ''}会话 ${esc(s.id)} · ${esc(s.source)}${s.originator ? ' · ' + esc(s.originator) : ''} · 开始于 ${s.startedAt ? new Date(s.startedAt).toLocaleString() : '-'}</div>
       <div class="dgrid"><div class="kpirow">
@@ -735,6 +744,7 @@ function setView(v, first) {
 /* ---------- events ---------- */
 $('nav').onclick = (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); };
 $('provSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; provFilter = b.dataset.pf; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); };
+$('views').oninput = (e) => { if (e.target && e.target.id === 'ssearch') { searchQuery = e.target.value; renderSessions(); } };
 $('views').onclick = (e) => {
   const hd = e.target.closest('[data-hd]');
   if (hd) { histDays = Number(hd.dataset.hd); localStorage.setItem('ctm.histDays', histDays); loadHistory(true); render(); return; }
