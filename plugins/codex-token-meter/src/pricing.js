@@ -55,6 +55,9 @@ export const PRICING = {
   'gpt-6.2-sol': { input: 2, cached: 0.1, output: 10 },
   'gpt-6-astra': { input: 10, cached: 1, output: 50 },
   'gpt-6.2-astra': { input: 8, cached: 0.4, output: 40 },
+  'gpt-6.3-astra': { input: 8, cached: 0.4, output: 40 },
+  'gpt-6.1-terra': { input: 1, cached: 0.05, output: 5 },
+  'gpt-6-luna': { input: 0.1, cached: 0.01, output: 0.5 },
   // Claude 5.5 family (platform.claude.com pricing, effective 2026-11-09).
   // Opus/Sonnet 5.5 cache reads are 0.05x base input; Haiku 5.5 is tiered by
   // prompt length — this row is the <=100k tier, large prompts cost 5x.
