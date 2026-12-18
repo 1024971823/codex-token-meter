@@ -1,5 +1,6 @@
 // This bridge belongs to the local workbench page, not the HTTP dashboard.
 const { contextBridge, ipcRenderer } = require('electron');
+ipcRenderer.on('hub:theme', (_, value) => { document.documentElement.dataset.theme = value; });
 
 async function invoke(action, ...args) {
   const { value, error } = await ipcRenderer.invoke(`workbench:${action}`, ...args);

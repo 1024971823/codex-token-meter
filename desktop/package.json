@@ -12,6 +12,7 @@
   "homepage": "https://github.com/1024971823/codex-token-meter",
   "scripts": {
     "start": "electron .",
+    "tasks": "electron . --tasks",
     "workbench": "electron . --workbench",
     "smoke": "electron . --smoke",
     "dist": "electron-builder",
@@ -30,7 +31,7 @@
     "appId": "io.github.agent-token-meter",
     "productName": "Agent Token Meter",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.mjs", "preload.cjs", "settings.html", "workbench.html", "workbench-preload.cjs", "build/icon.png", "build/tray*.png", "package.json"],
+    "files": ["main.mjs", "preload.cjs", "shell.html", "settings.html", "workbench.html", "workbench-preload.cjs", "tasks.mjs", "tasks.html", "tasks-preload.cjs", "tasks-renderer.mjs", "build/icon.png", "build/tray*.png", "package.json"],
     "extraResources": [{ "from": "../plugins/codex-token-meter", "to": "meter", "filter": ["src/**", "web/**", "bin/**"] }, { "from": "../THIRD_PARTY_NOTICES.md", "to": "THIRD_PARTY_NOTICES.md" }],
     "asarUnpack": ["node_modules/sql.js/dist/*.wasm"],
     "mac": { "category": "public.app-category.developer-tools", "target": ["dmg", "zip"], "icon": "build/icon.png" },

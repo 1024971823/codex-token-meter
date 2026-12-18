@@ -1,11 +1,13 @@
 // Agent Token Meter desktop app: runs the multi-provider hub + local dashboard
 // in the main process and shows it in a main window, an always-on-top mini
 // window and a tray menu. Everything stays on 127.0.0.1.
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { TaskCenter } from './tasks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const METER = app.isPackaged ? path.join(process.resourcesPath, 'meter') : path.join(HERE, '..', 'plugins', 'codex-token-meter');
@@ -17,7 +19,9 @@ const { startWeb } = await load('src/web.js');
 const { useSqlJs } = await load('src/sqlite.js');
 const { UsageLedger } = await load('src/ledger.js');
 const { Workbench } = await load('src/workbench.js');
-const WORKBENCH_PAGE = path.join(HERE, 'workbench.html');
+const localURL = name => pathToFileURL(path.join(HERE, `${name}.html`)).href;
+const PAGES = ['dashboard', 'tasks', 'workbench', 'settings'];
+const HEADER_HEIGHT = 54; // shell.html; the rest of the window belongs to the active view.
 try {
   useSqlJs(createRequire(import.meta.url)('sql.js'));
 } catch {}
@@ -75,14 +79,19 @@ let server;
 let baseUrl;
 let mainWin = null;
 let miniWin = null;
-let settingsWin = null;
-let workbenchWin = null;
+const views = new Map();
+const loads = new WeakMap();
+let activePage = 'dashboard';
+let theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
 let workbench;
 let workbenchContext;
+let tasks;
+let taskRevision = 0;
 let tray = null;
 let quitting = false;
 
 function createHub() {
+  taskRevision++; // Settings can replace the hub with one at the same version.
   ledger?.detach();
   const h = new Hub({
     providers: config.providers.filter((id) => PROVIDER_IDS.includes(id)),
@@ -114,41 +123,109 @@ async function restartServer() {
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 }
 
-const webPrefs = () => ({ preload: path.join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true });
+const webPrefs = (preload = 'preload.cjs') => ({ preload: path.join(HERE, preload), contextIsolation: true, nodeIntegration: false, sandbox: true });
 
-function routeLinks(win) {
+function routeLinks(win, external = false) {
+  win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(baseUrl) && new URL(url).pathname.startsWith('/mini')) {
-      openMini();
-      return { action: 'deny' };
-    }
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    if (external && /^https?:\/\//.test(url) && new URL(url).origin !== baseUrl) shell.openExternal(url);
     return { action: 'deny' };
   });
 }
 
-function openMain() {
-  if (mainWin && !mainWin.isDestroyed()) {
-    mainWin.show();
-    mainWin.focus();
-    return mainWin;
-  }
-  mainWin = new BrowserWindow({ width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Agent Token Meter', backgroundColor: '#eaeef0', icon: path.join(HERE, 'build', 'icon.png'), show: false, webPreferences: webPrefs() });
-  if (!SMOKE) mainWin.once('ready-to-show', () => mainWin.show());
-  mainWin.setMenuBarVisibility(false);
-  routeLinks(mainWin);
-  mainWin.loadURL(`${baseUrl}/`);
-  mainWin.on('close', (e) => {
-    if (!quitting && tray) {
-      e.preventDefault();
-      mainWin.hide();
+function layoutPage() {
+  const [width, height] = mainWin.getContentSize();
+  views.get(activePage)?.setBounds({ x: 0, y: HEADER_HEIGHT, width, height: Math.max(0, height - HEADER_HEIGHT) });
+}
+
+function notifyPage() {
+  if (!mainWin || mainWin.webContents.isLoadingMainFrame()) return;
+  const failed = !!loads.get(views.get(activePage))?.failed;
+  mainWin.webContents.send('hub:page', activePage, failed);
+}
+
+// A new request supersedes older ones (e.g. a settings change during startup).
+// Remember failures so the next click really reloads instead of reusing Chromium's error page.
+function loadSurface(surface, url) {
+  const load = { failed: false };
+  loads.set(surface, load);
+  load.ready = surface.webContents.loadURL(url).catch(() => {
+    if (loads.get(surface) !== load || surface.webContents.isDestroyed()) return;
+    load.failed = true;
+    if (surface === views.get(activePage)) {
+      surface.setVisible(false);
+      notifyPage();
+    } else if (surface === mainWin || surface === miniWin) {
+      console.error('无法加载窗口，请重新打开。');
     }
   });
-  return mainWin;
+  return load.ready;
+}
+
+function createMain() {
+  const win = new BrowserWindow({ width: 1320, height: 840, minWidth: 720, minHeight: 480, title: 'Agent Hub', backgroundColor: '#eaeef0', icon: path.join(HERE, 'build', 'icon.png'), show: false, webPreferences: webPrefs() });
+  mainWin = win;
+  if (!SMOKE) win.once('ready-to-show', () => win.show());
+  win.setMenuBarVisibility(false);
+  routeLinks(win);
+  win.on('resize', layoutPage);
+  // isLoadingMainFrame() can still be true at did-finish-load.
+  win.webContents.on('did-stop-loading', notifyPage);
+  loadSurface(win, localURL('shell'));
+  win.on('close', (e) => {
+    if (!quitting && tray) {
+      e.preventDefault();
+      views.get('settings')?.webContents.send('hub:leave');
+      win.hide();
+    }
+  });
+  win.on('closed', () => {
+    for (const view of views.values()) {
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+    }
+    views.clear();
+    mainWin = null;
+  });
+}
+
+// Keep each page's state and sandbox, but give all pages one native window.
+function openPage(page, reload = false) {
+  if (!PAGES.includes(page)) throw new Error('未知页面。');
+  const first = !mainWin;
+  if (first) createMain();
+  else if (loads.get(mainWin)?.failed || mainWin.webContents.isCrashed()) loadSurface(mainWin, localURL('shell'));
+  let view = views.get(page);
+  if (!view) {
+    const preload = page === 'tasks' || page === 'workbench' ? `${page}-preload.cjs` : 'preload.cjs';
+    // A never-shown host has no composited surface for child-view screenshots.
+    view = new WebContentsView({ webPreferences: { ...webPrefs(preload), offscreen: SMOKE, focusOnNavigation: false } });
+    routeLinks(view, page === 'dashboard');
+    view.setBackgroundColor(theme === 'dark' ? '#0d1417' : '#eaeef0');
+    view.webContents.on('did-finish-load', () => view.webContents.send('hub:theme', theme));
+    views.set(page, view);
+    mainWin.contentView.addChildView(view);
+    reload = true;
+  }
+  if (activePage === 'settings' && page !== activePage) views.get('settings')?.webContents.send('hub:leave');
+  activePage = page;
+  layoutPage();
+  for (const other of views.values()) other.setVisible(other === view);
+  if (reload || loads.get(view)?.failed || view.webContents.isCrashed()) {
+    loadSurface(view, page === 'dashboard' ? `${baseUrl}/` : localURL(page));
+  }
+  if (!first && !SMOKE) {
+    if (mainWin.isMinimized()) mainWin.restore();
+    if (!mainWin.isVisible()) mainWin.show();
+    if (!mainWin.isFocused()) mainWin.focus();
+  }
+  notifyPage();
+  view.webContents.focus();
+  return view;
 }
 
 function openMini() {
   if (miniWin && !miniWin.isDestroyed()) {
+    if (loads.get(miniWin)?.failed || miniWin.webContents.isCrashed()) loadSurface(miniWin, `${baseUrl}/mini`);
     miniWin.show();
     miniWin.focus();
     return miniWin;
@@ -157,46 +234,10 @@ function openMini() {
   if (!SMOKE) miniWin.once('ready-to-show', () => miniWin.show());
   miniWin.setMenuBarVisibility(false);
   if (config.miniOnTop) miniWin.setAlwaysOnTop(true, 'floating');
-  routeLinks(miniWin);
-  miniWin.loadURL(`${baseUrl}/mini`);
+  routeLinks(miniWin, true);
+  loadSurface(miniWin, `${baseUrl}/mini`);
   miniWin.on('closed', () => (miniWin = null));
   return miniWin;
-}
-
-function openSettings() {
-  if (settingsWin && !settingsWin.isDestroyed()) {
-    settingsWin.show();
-    settingsWin.focus();
-    return settingsWin;
-  }
-  settingsWin = new BrowserWindow({ width: 560, height: 680, title: 'Agent Token Meter · 设置', backgroundColor: '#0d1117', show: !SMOKE, webPreferences: webPrefs() });
-  settingsWin.setMenuBarVisibility(false);
-  settingsWin.loadFile(path.join(HERE, 'settings.html'));
-  settingsWin.on('closed', () => (settingsWin = null));
-  return settingsWin;
-}
-
-function openWorkbench(provider, sessionId, theme) {
-  const id = PROVIDER_META[provider]?.tool && PROVIDER_IDS.includes(provider) ? provider : null;
-  if (workbenchWin && !workbenchWin.isDestroyed()) {
-    workbenchWin.show();
-    workbenchWin.focus();
-    if (!id || workbench?.starting) return;
-  } else {
-    workbenchWin = new BrowserWindow({
-      width: 920, height: 680, minWidth: 640, minHeight: 480, title: 'Agent Hub', show: !SMOKE,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d1417' : '#eaeef0',
-      webPreferences: { ...webPrefs(), preload: path.join(HERE, 'workbench-preload.cjs') },
-    });
-    workbenchWin.setMenuBarVisibility(false);
-    workbenchWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    workbenchWin.webContents.on('will-navigate', (event) => event.preventDefault());
-    workbenchWin.on('closed', () => (workbenchWin = null));
-  }
-  // The existing session is context for display only, never a launch target or directory.
-  const current = id && sessionId ? hub.stores[id]?.threads.get(sessionId)?.model : null;
-  workbenchContext = { id, current: typeof current === 'string' ? current : null, theme };
-  workbenchWin.loadFile(WORKBENCH_PAGE);
 }
 
 function buildTray() {
@@ -212,14 +253,15 @@ function buildTray() {
     const providers = snap.providers.map((p) => ({ label: `${p.name}: ${p.state}${p.sessions ? ` (${p.sessions})` : ''}`, enabled: false }));
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: '打开仪表盘', click: openMain },
-        { label: 'Agent Hub · 模型与新会话', click: () => openWorkbench() },
+        { label: '打开仪表盘', click: () => openPage('dashboard') },
+        { label: 'Agent Hub · 任务中心', click: () => openPage('tasks') },
+        { label: 'Agent Hub · 模型与新会话', click: () => openPage('workbench') },
         { label: '悬浮小窗', click: openMini },
         { label: '小窗置顶', type: 'checkbox', checked: config.miniOnTop, click: (i) => setMiniOnTop(i.checked) },
         { type: 'separator' },
         ...providers,
         { type: 'separator' },
-        { label: '设置…', click: openSettings },
+        { label: '设置', click: () => openPage('settings') },
         // Electron's login-item API is macOS/Windows only, and a portable .exe is re-extracted on every run.
         ...(process.platform !== 'linux' && !process.env.PORTABLE_EXECUTABLE_FILE
           ? [{ label: '开机自动启动', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) }]
@@ -234,7 +276,7 @@ function buildTray() {
   hub.on('change', () => {
     if (!pending) pending = setTimeout(() => ((pending = null), refresh()), 1500);
   });
-  tray.on('click', () => (process.platform === 'darwin' ? null : openMini()));
+  tray.on('click', () => { if (process.platform !== 'darwin') openPage(activePage); });
 }
 
 function setMiniOnTop(on) {
@@ -244,32 +286,75 @@ function setMiniOnTop(on) {
   return on;
 }
 
-ipcMain.handle('atm:always-on-top', (e, on) => {
-  const win = BrowserWindow.fromWebContents(e.sender);
-  if (win === miniWin) return setMiniOnTop(on);
-  win?.setAlwaysOnTop(on, 'floating');
-  return on;
-});
-ipcMain.handle('atm:is-always-on-top', (e) => !!BrowserWindow.fromWebContents(e.sender)?.isAlwaysOnTop());
-ipcMain.handle('atm:open-mini', () => void openMini());
-ipcMain.handle('atm:open-settings', () => void openSettings());
-// The dashboard may only show the picker. The local, sandboxed workbench is
-// the only frame allowed to request model discovery, preferences or launch.
-function requirePage(event, win, url) {
-  if (!win || win.isDestroyed() || event.sender !== win.webContents ||
-      event.senderFrame !== win.webContents.mainFrame || event.senderFrame?.url !== url) {
-    throw new Error('此窗口不能操作工作台。');
+// A shared top-level window does not make its views interchangeable IPC senders.
+function requirePage(event, page) {
+  const surface = page === 'shell' ? mainWin : page === 'mini' ? miniWin : views.get(page);
+  const contents = surface?.webContents;
+  const url = page === 'dashboard' ? `${baseUrl}/` : page === 'mini' ? `${baseUrl}/mini` : localURL(page);
+  if (!contents || contents.isDestroyed() || event.sender !== contents ||
+      event.senderFrame !== contents.mainFrame || event.senderFrame?.url !== url) {
+    throw new Error('此页面不能操作工作台。');
   }
 }
 
-ipcMain.handle('atm:open-workbench', (event, provider, sessionId, theme) => {
-  requirePage(event, mainWin, `${baseUrl}/`);
-  openWorkbench(provider, sessionId, theme);
+function pageHandler(page, channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    requirePage(event, page);
+    return handler(...args);
+  });
+}
+
+pageHandler('mini', 'atm:always-on-top', on => setMiniOnTop(!!on));
+pageHandler('mini', 'atm:is-always-on-top', () => miniWin.isAlwaysOnTop());
+pageHandler('shell', 'atm:open-mini', () => void openMini());
+pageHandler('shell', 'hub:navigate', page => void openPage(page));
+pageHandler('shell', 'hub:theme', mode => {
+  theme = mode === 'dark' ? 'dark' : 'light';
+  for (const view of views.values()) {
+    if (!view.webContents.isLoadingMainFrame()) view.webContents.send('hub:theme', theme);
+  }
 });
 
+// A session supplies display context only, never a launch target or directory.
+pageHandler('dashboard', 'atm:open-workbench', (id, sessionId) => {
+  if (!PROVIDER_IDS.includes(id) || !PROVIDER_META[id].tool || workbench?.starting) return;
+  const current = hub.stores[id]?.threads.get(sessionId)?.model;
+  workbenchContext = { id, current: typeof current === 'string' ? current : null };
+  openPage('workbench', true);
+});
+
+function taskHandler(action, handler) {
+  pageHandler('tasks', `tasks:${action}`, (...args) => {
+    try {
+      return { value: handler(...args) };
+    } catch (error) {
+      return { error: error.code ? '任务中心不可用，请检查本机目录权限。' : error.message };
+    }
+  });
+}
+
+// Only build a new tree on changes or when a running signal can age out.
+function taskSnapshot(previous, roots) {
+  const version = `${taskRevision}:${hub.version}:${Math.floor(Date.now() / 15000)}`;
+  if (previous === version) return null;
+  tasks ??= new TaskCenter(path.join(app.getPath('userData'), 'workbench-tasks.json'));
+  return {
+    version, rows: tasks.list(roots || hub.roots()),
+    providers: Object.fromEntries(PROVIDER_IDS.map(id => [id, PROVIDER_META[id].name])),
+  };
+}
+taskHandler('read', previous => taskSnapshot(previous));
+taskHandler('change', request => {
+  if (!tasks || !request) throw new Error('请先刷新任务列表。');
+  const roots = hub.roots();
+  tasks.change(roots, request);
+  taskRevision++;
+  return taskSnapshot(null, roots);
+});
+taskHandler('dashboard', () => void openPage('dashboard'));
+
 function workbenchHandler(action, handler) {
-  ipcMain.handle(`workbench:${action}`, async (event, ...args) => {
-    requirePage(event, workbenchWin, pathToFileURL(WORKBENCH_PAGE).href);
+  pageHandler('workbench', `workbench:${action}`, async (...args) => {
     try {
       workbench ??= new Workbench({ file: path.join(app.getPath('userData'), 'workbench-models.json') });
       return { value: await handler(...args) };
@@ -283,14 +368,14 @@ workbenchHandler('init', () => ({ tools: workbench.tools(), ...workbenchContext 
 workbenchHandler('catalog', (id) => workbench.catalog(id));
 workbenchHandler('select', (id, model) => workbench.select(id, model));
 workbenchHandler('start', (id, model) => workbench.start(id, model, async () => {
-  const parent = workbenchWin;
+  const parent = mainWin;
   const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
     title: `选择项目目录 · ${PROVIDER_META[id].name}`, buttonLabel: '在此新建会话', properties: ['openDirectory'],
   });
   return canceled || parent.isDestroyed() ? null : filePaths[0];
 }));
-ipcMain.handle('atm:provider-status', () => hub.snapshot({ limit: 0 }).providers);
-ipcMain.handle('atm:get-settings', () => ({
+pageHandler('settings', 'atm:provider-status', () => hub.snapshot({ limit: 0 }).providers);
+pageHandler('settings', 'atm:get-settings', () => ({
   providers: config.providers,
   all: PROVIDER_IDS.map((id) => ({ id, ...PROVIDER_META[id] })),
   sinceHours: config.sinceHours,
@@ -303,7 +388,7 @@ ipcMain.handle('atm:get-settings', () => ({
   url: baseUrl,
   configFile: configFile(),
 }));
-ipcMain.handle('atm:save-settings', async (_e, s) => {
+pageHandler('settings', 'atm:save-settings', async s => {
   const next = { ...config, devin: { ...config.devin } };
   if (Array.isArray(s.providers)) next.providers = s.providers.filter((id) => PROVIDER_IDS.includes(id));
   if (Number(s.sinceHours) > 0) next.sinceHours = Number(s.sinceHours);
@@ -320,7 +405,11 @@ ipcMain.handle('atm:save-settings', async (_e, s) => {
   hub = createHub();
   old.stop();
   await restartServer();
-  for (const w of [mainWin, miniWin]) if (w && !w.isDestroyed()) w.loadURL(`${baseUrl}${w === miniWin ? '/mini' : '/'}`);
+  const dashboard = views.get('dashboard');
+  await Promise.all([
+    dashboard && loadSurface(dashboard, `${baseUrl}/`),
+    miniWin && loadSurface(miniWin, `${baseUrl}/mini`),
+  ]);
   if (tray) {
     tray.destroy();
     buildTray();
@@ -330,10 +419,21 @@ ipcMain.handle('atm:save-settings', async (_e, s) => {
   return hub.snapshot({ limit: 0 }).providers;
 });
 
+function openFromArgs(argv) {
+  const page = argv.includes('--tasks') ? 'tasks' : argv.includes('--workbench') ? 'workbench' : 'dashboard';
+  openPage(page);
+  if (argv.includes('--mini')) openMini();
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', (_event, argv) => argv.includes('--workbench') ? openWorkbench() : openMain());
+  let startupArgs = process.argv;
+  app.on('second-instance', (_event, argv) => {
+    if (SMOKE || argv.includes('--smoke')) return;
+    if (!tray) startupArgs = argv;
+    else openFromArgs(argv);
+  });
   app.on('before-quit', () => {
     quitting = true;
     ledger?.detach();
@@ -341,34 +441,58 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     if (!tray) app.quit();
   });
-  app.on('activate', () => openMain());
+  app.on('activate', () => { if (tray) openPage(activePage); });
   app.whenReady().then(async () => {
     config = readConfig();
     ledger = new UsageLedger({ file: path.join(app.getPath('userData'), 'history.json') });
     ledger.load();
     hub = createHub();
     await restartServer();
-    if (SMOKE) return smoke();
+    if (SMOKE) return smoke().catch(error => {
+      console.error('Desktop diagnostics failed:', error.message);
+      app.exit(1);
+    });
     buildTray();
-    if (process.argv.includes('--workbench')) openWorkbench();
-    else openMain();
-    if (process.argv.includes('--mini')) openMini();
+    openFromArgs(startupArgs);
   });
 }
 
-// --smoke: render the dashboard and mini window offscreen, save screenshots and print provider status.
+// Capture each view before switching. Never open the private task page in diagnostics.
 async function smoke() {
   const out = process.env.ATM_SMOKE_DIR || app.getPath('temp');
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await hub.detect();
   await wait(Number(process.env.ATM_SMOKE_WAIT || 4000));
   const shots = [];
-  for (const [name, win] of [['dashboard', openMain()], ['mini', openMini()], ['settings', openSettings()]]) {
-    if (win.webContents.isLoading()) await new Promise((r) => win.webContents.once('did-finish-load', r));
-    await wait(1500);
+  const ready = {
+    dashboard: `!!state && !document.getElementById('boot')`,
+    mini: `!!state && !!document.querySelector('#body > *')`,
+    settings: `!!document.querySelector('#providers input')`,
+  };
+  for (const name of ['dashboard', 'mini', 'settings']) {
+    const timeout = setTimeout(() => {
+      console.error(`Desktop diagnostics timed out: ${name}`);
+      app.exit(1);
+    }, 15000);
+    const win = name === 'mini' ? openMini() : openPage(name);
+    for (const surface of [mainWin, win]) {
+      const load = loads.get(surface);
+      await load.ready;
+      if (load.failed) throw new Error(`无法加载诊断页面：${name}`);
+    }
+    while (!await win.webContents.executeJavaScript(ready[name])) await wait(100);
+    await wait(150);
     const file = path.join(out, `atm-${name}.png`);
-    fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
+    const image = (await win.webContents.capturePage()).toPNG();
+    const temp = `${file}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temp, image, { mode: 0o600, flag: 'wx' });
+      fs.renameSync(temp, file);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
     shots.push(file);
+    clearTimeout(timeout);
   }
   await hub.detect();
   console.log(JSON.stringify({ url: baseUrl, providers: hub.snapshot({ limit: 0 }).providers.map((p) => [p.id, p.state, p.sessions]), screenshots: shots }));

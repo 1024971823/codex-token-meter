@@ -21,8 +21,6 @@ button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visi
 code{font:12px/1.55 var(--mono);overflow-wrap:anywhere}svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #mesh{position:fixed;inset:0;pointer-events:none;opacity:.1;width:100%;height:100%;color:var(--muted);z-index:-1}
 aside{display:flex;flex-direction:column;min-height:0;background:var(--rail);padding:24px 14px 20px;border-right:1px solid var(--line);gap:14px}
-.brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;letter-spacing:-.035em;white-space:nowrap;margin:0 8px 13px}
-.brand svg{width:39px;height:31px;stroke-width:3.7;stroke-linecap:square;stroke-linejoin:miter;color:var(--green)}
 .caption{display:flex;align-items:center;justify-content:space-between;color:var(--muted);padding:0 10px;font-size:12px}
 .caption code,.crumb{font:10px var(--mono);letter-spacing:.13em;text-transform:uppercase}
 nav{min-height:0;flex:1;overflow:auto;padding:3px;display:flex;flex-direction:column;gap:6px}
@@ -39,7 +37,6 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:21px 26
 header,.row,.bar,footer{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .crumb{color:var(--muted);margin-bottom:4px}.crumb b{color:var(--accent);font-weight:500}h1{font-size:23px;font-weight:600;letter-spacing:.02em}
 .icon{border:1px solid var(--line);background:var(--surface);width:36px;height:36px;flex:none;color:var(--ink2)}
-[data-theme=dark] #moon,:root:not([data-theme=dark]) #sun{display:none}
 .panel{display:flex;flex:1;min-height:0;flex-direction:column;border-radius:18px;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);--pad:22px;overflow:hidden}
 .summary{padding:20px var(--pad) 17px;background:linear-gradient(105deg,var(--wash),transparent 90%);border-bottom:1px solid var(--line)}
 #toolName{font-size:18px;letter-spacing:.01em}#command{font:12px var(--mono);color:var(--muted);margin-left:10px;font-weight:400}
@@ -68,7 +65,6 @@ footer{flex:none;padding:16px var(--pad);border-top:1px solid var(--line);backgr
 <body>
 <svg id="mesh" aria-hidden="true"><defs><pattern id="hex" width="78" height="45.0333" patternUnits="userSpaceOnUse"><path d="M13 0h26l13 22.5167-13 22.5166H13L0 22.5167ZM52 22.5167H78" stroke-width=".6"/></pattern></defs><rect width="100%" height="100%" fill="url(#hex)"/></svg>
 <aside>
-  <div class="brand" lang="en"><svg viewBox="0 0 44 32" aria-hidden="true"><path d="M3 27 13 5l9 22M8 19h10M26 5v22M40 5v22M26 16h14"/></svg>Agent Hub</div>
   <div class="caption">本机工具 <code>CLI</code></div>
   <nav id="tools" aria-label="选择本机 CLI"></nav>
   <p class="asideNote">按工具分别记住模型。<br>不改变已有会话，也不修改 CLI 的全局配置。</p>
@@ -76,9 +72,6 @@ footer{flex:none;padding:16px var(--pad);border-top:1px solid var(--line);backgr
 <main>
   <header>
     <div><div class="crumb">Rhine Lab // <b>Workspace</b></div><h1>模型与新会话</h1></div>
-    <button id="theme" class="icon" title="切换明暗主题" aria-label="切换明暗主题">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="moon" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/><path id="sun" d="M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
-    </button>
   </header>
   <section id="offline" hidden>请在桌面版打开「模型与新会话」。浏览器不能读取本机模型或启动终端。在项目根目录运行：<code>npm --prefix desktop run workbench</code></section>
   <section class="panel" id="panel" hidden aria-label="模型设置">
@@ -116,14 +109,6 @@ function status(text, cls = '') {
   $('status').textContent = text;
   $('status').className = cls;
 }
-function setTheme(value) {
-  document.documentElement.dataset.theme = value === 'dark' ? 'dark' : 'light';
-}
-setTheme(localStorage.getItem('hub.theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
-$('theme').onclick = () => {
-  setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  localStorage.setItem('hub.theme', document.documentElement.dataset.theme);
-};
 function drawTools() {
   $('tools').replaceChildren(...ctx.tools.map((t) => {
     const b = el('button', null, 'tool');
@@ -242,7 +227,6 @@ $('start').onclick = async () => {
 async function init() {
   if (!api) { $('offline').hidden = false; return; }
   ctx = await api.init();
-  if (ctx.theme) setTheme(ctx.theme);
   $('panel').hidden = false;
   drawTools();
   await load(ctx.tools.find((t) => t.id === ctx.id) || ctx.tools.find((t) => t.installed) || ctx.tools[0]);

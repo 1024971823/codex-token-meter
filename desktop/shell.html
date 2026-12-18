@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Agent Hub</title>
+<style>
+:root{color-scheme:light;--bg:#eaeef0;--bar:#f9fbfb;--fg:#172328;--dim:#4f626b;--line:#d5dfe3;--accent:#267440;--wash:#e7f3e6;--hover:#edf1f2}
+[data-theme=dark]{color-scheme:dark;--bg:#0d1417;--bar:#131e22;--fg:#e3eeee;--dim:#b3c5cc;--line:#2d4047;--accent:#91dc93;--wash:#203b30;--hover:#203036}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 "Bahnschrift","DIN Alternate","Barlow","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;user-select:none}
+header,nav,.brand,button,.actions{display:flex;align-items:center;white-space:nowrap}
+header{height:54px;padding:0 22px;background:var(--bar);border-bottom:1px solid var(--line);gap:18px}
+.brand{gap:10px;min-width:176px;font-size:19px;font-weight:700;letter-spacing:-.025em}
+svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.brand svg{width:35px;height:27px;color:var(--accent);stroke-width:3.7;stroke-linejoin:miter;stroke-linecap:square}
+nav,.actions{gap:5px}button{font:inherit;cursor:pointer;gap:8px;justify-content:center;background:transparent;color:var(--dim);border:0;border-radius:10px;height:36px;padding:0 14px}
+button:hover{color:var(--fg);background:var(--hover)}button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[aria-current=page]{background:var(--wash);color:var(--accent);font-weight:600}
+.actions{margin-left:auto}.actions button{font-size:13px;padding:0 10px}#theme{width:36px;padding:0}
+#loadError{padding:26px;color:var(--dim)}
+[data-theme=dark] #moon,:root:not([data-theme=dark]) #sun{display:none}
+@media(max-width:960px){header{padding:0 14px;gap:12px}.brand{min-width:0;font-size:17px;gap:6px}button{padding:0 10px;gap:6px}.actions,nav{gap:2px}}
+@media(max-width:840px){nav svg,#openMini span{display:none}button{padding:0 9px}.actions button{width:36px;padding:0}}
+@media(max-width:700px){.brand span{display:none}header{padding:0 8px;gap:6px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand" lang="en"><svg viewBox="0 0 44 32" aria-hidden="true"><path d="M3 27 13 5l9 22M8 19h10M26 5v22M40 5v22M26 16h14"/></svg><span>Agent Hub</span></div>
+  <nav aria-label="工作台导航">
+    <button data-page="dashboard" id="openDashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Token 仪表盘</button>
+    <button data-page="tasks" id="openTasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H4v16h16V5h-5M9 3h6v4H9zM8 14l3 3 5-6"/></svg>任务中心</button>
+    <button data-page="workbench" id="openWorkbench"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM7 9l3 3-3 3m6 0h4"/></svg>模型与新会话</button>
+    <button data-page="settings" id="openSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2.4"/><circle cx="14" cy="17" r="2.4"/></svg>设置</button>
+  </nav>
+  <div class="actions">
+    <button id="openMini" title="打开独立悬浮窗" aria-label="打开独立悬浮窗"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19H3V4h18v5M11 12h10v8H11z"/></svg><span>悬浮窗</span></button>
+    <button id="theme" title="切换明暗主题" aria-label="切换明暗主题"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="moon" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/><path id="sun" d="M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg></button>
+  </div>
+</header>
+<p role="alert" id="loadError" hidden>页面加载失败。请再次点击上方的页面名称重试。</p>
+<script>
+const buttons = document.querySelectorAll('[data-page]');
+for (const b of buttons) b.onclick = () => window.hub.navigate(b.dataset.page);
+window.hub.onPage((page, failed) => {
+  document.getElementById('loadError').hidden = !failed;
+  for (const b of buttons) {
+    if (b.dataset.page === page) {
+      b.setAttribute('aria-current', 'page');
+      document.title = `Agent Hub · ${b.textContent}`;
+    } else b.removeAttribute('aria-current');
+  }
+});
+document.getElementById('openMini').onclick = () => window.hub.openMini();
+function theme(value) {
+  const mode = value === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = mode;
+  window.hub.theme(mode);
+}
+theme(localStorage.getItem('hub.theme') || localStorage.getItem('hub.tasks.theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
+document.getElementById('theme').onclick = () => {
+  theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  localStorage.setItem('hub.theme', document.documentElement.dataset.theme);
+};
+</script>
+</body>
+</html>
