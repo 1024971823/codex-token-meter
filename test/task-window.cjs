@@ -136,6 +136,13 @@ async function run(app, BrowserWindow, ipcMain) {
   assert.ok(await dashboard(`!!document.querySelector('#v-overview.on')`), 'the last dashboard click wins, even when returning immediately');
   await dashboard(`document.querySelector('[data-view=history]').click()`);
   await until(() => dashboard(`!!document.querySelector('#v-history.on [data-histcsv]')`), 'history toolbar ready');
+  assert.ok(await dashboard(`(() => {
+    const csv = document.querySelector('[data-histcsv]');
+    const range = document.querySelector('.hseg').getBoundingClientRect();
+    const button = csv.getBoundingClientRect();
+    return button.left > range.right && Math.abs(button.top - range.top) < 1 && button.height === range.height &&
+      getComputedStyle(csv).borderRadius === getComputedStyle(document.getElementById('theme')).borderRadius;
+  })()`), 'CSV uses the dashboard button style and lines up with the history range');
   // A cold page must not replace the painted dashboard with an empty native surface.
   const request = main.webContents.session.webRequest;
   let resumeTasks;
