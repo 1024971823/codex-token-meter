@@ -46,6 +46,16 @@ Codex 插件另外提供五种界面：
 - 会话卡片可以用 Tab 键聚焦、Enter / 空格选择。
 - 托盘菜单里可以打开**置顶悬浮小窗**、看各来源状态、设置开机自启；关掉主窗口会缩到托盘。
 
+**Agent Hub · 模型与新会话（仅桌面版）**
+
+1. 在仪表盘顶部或托盘菜单打开「模型与新会话」。也可以从「会话与代理」的会话详情点「选择下次会话模型」，直接定位到对应工具。
+2. 选择本机 CLI（Codex、Claude Code、Antigravity `agy`、Devin 本地或 `omp`），搜索名称或 ID，点选即保存。列表来自该 CLI，不是历史用量或计价表。账号或配置变动后可刷新。
+3. 点「新建会话」，选择可信的项目目录。工作台会在该目录复查所选模型，再在系统终端打开 CLI；若模型不可用，请改选或「恢复默认」。取消选目录不会启动会话，也不会清除偏好。
+
+工作台按工具将模型 ID 保存在桌面应用用户数据目录的 `workbench-models.json`。重启后仍生效，直到改选或恢复默认。只对从工作台发起的**新会话**传 `--model`，不切换当前会话、不改 CLI 全局配置；直接在其他终端或 IDE 新建会话仍由它们自己决定模型。别名的实际映射、登录、权限及配额由 CLI 决定。
+
+需安装相应 CLI 并确保桌面应用可以找到它。Linux 需可用的图形终端，macOS 使用 Terminal，Windows 需 Windows Terminal (`wt.exe`) 和可直接执行的 `.exe`（不运行 `.cmd` 脚本）。支持 `--no-daemon` 的 Codex 会独立运行；`omp` 每次使用新的会话 ID，避免自动恢复旧会话。网页版、Devin 云端仅提供监测，不能启动本机 CLI。
+
 | 会话与代理 | 模型 |
 |---|---|
 | <img src="docs/screenshots/sessions.png" alt="会话与代理页"> | <img src="docs/screenshots/models.png" alt="模型页"> |
@@ -65,6 +75,7 @@ cd desktop
 npm install
 npx install-electron --no      # Electron 43 需要 Node >= 22.12
 npm start                      # 开发运行
+npm run workbench              # 直接打开 Agent Hub 的模型与新会话窗口
 npm run dist                   # 打包当前系统的安装包，输出到 desktop/dist/
 ```
 
@@ -283,7 +294,7 @@ npm test                 # node:test，含真实 Codex rollout 作为 fixture
 npm run mock             # 本地 mock Responses API（:18080），用于无 key 生成父子 agent 会话
 ```
 
-仪表盘是单个文件 `plugins/codex-token-meter/web/index.html`（CSS / HTML / JS 内联，无构建步骤），悬浮小窗是 `web/mini.html`；两者都只消费 `/api/events` 的 SSE 快照。
+仪表盘是单个文件 `plugins/codex-token-meter/web/index.html`（CSS / HTML / JS 内联，无构建步骤），悬浮小窗是 `web/mini.html`；两者都通过 `/api/events` 接收 SSE 快照。模型选择与启动使用独立的 `desktop/workbench.html` 和受限 Electron IPC，不提供 HTTP 启动接口。
 
 mock 用法：在 `$CODEX_HOME/config.toml` 中配置 `model_provider = "mock"`，`base_url = "http://127.0.0.1:18080/v1"`，然后 `codex exec "SPAWN_TEST"` 会生成一个主 agent 和两个子 agent（explorer / worker），子 agent 会多轮请求，便于观察实时变化。`MOCK_CHILD_DELAY_MS`、`MOCK_CHILD_STEPS` 可调节节奏。
 
@@ -292,5 +303,5 @@ mock 用法：在 `$CODEX_HOME/config.toml` 中配置 `model_provider = "mock"`�
 - **独立桌面软件**：Antigravity 需要 SQLite（桌面应用自带；命令行需要 Node >= 22.13 或已安装可选依赖 `sql.js`）。Devin 本地会话的文件格式没有公开文档，读取是尽力而为，没有在真实登录的 Devin CLI 上验证过；Devin 云端只有 ACU，没有 token。omp 从本地 JSONL 会话文件读取。macOS / Windows 安装包由 CI 构建，未在真机上测试过。Claude / Gemini 定价按官方 API 价，订阅制不按此计费。
 
 - 费用是按各厂商 API 定价的估算，不是账单；以各厂商官网为准，内置定价表见「费用估算」。
-- 只读取本机 rollout 文件；网页服务默认只监听 127.0.0.1。
+- Codex 用量统计只读取本机 rollout 文件；网页服务默认只监听 127.0.0.1。打开工作台时会调用选中工具的模型查询命令，CLI 自身可能联网刷新目录。
 - 桌面版内嵌面板是原型，**未在真实 Codex 桌面版 / ChatGPT 桌面版里验证过**（见「桌面版内嵌面板」的手动测试步骤）；入口打开的应用按规范是全屏页，不是置顶悬浮窗。
