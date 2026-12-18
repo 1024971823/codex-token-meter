@@ -186,6 +186,30 @@ export function computeTotals(roots, pricing) {
   return totals;
 }
 
+// Claude's cumulative per-model rows already include sidechains. Split the
+// covered usage out of the parent view, leaving the raw ledger counters alone.
+function exclusiveUsage(thread, children, byId) {
+  if (!thread.hasCostState || !children.length) return thread;
+  const byModel = { ...thread.byModel };
+  function subtract(child) {
+    const raw = byId.get(child.id);
+    const covered = { ...child.byModel };
+    if (Number.isFinite(thread.costStateAt) && raw.pendingUsage?.length) {
+      raw.pendingUsage = raw.pendingUsage.filter(({ at }) => at > thread.costStateAt);
+      for (const { model, usage } of raw.pendingUsage) covered[model] = subUsage(covered[model], usage);
+    }
+    for (const [model, usage] of Object.entries(covered)) {
+      if (!Object.hasOwn(byModel, model)) continue;
+      const own = subUsage(byModel[model], usage);
+      own.total = own.input + own.output;
+      byModel[model] = own;
+    }
+    child.children.forEach(subtract);
+  }
+  children.forEach(subtract);
+  return { usage: Object.values(byModel).reduce(addUsage, emptyUsage()), byModel };
+}
+
 export class ThreadStore extends EventEmitter {
   constructor({ sinceHours = 24, pricingFile, pricing, providerId = 'unknown' } = {}) {
     super();
@@ -252,17 +276,18 @@ export class ThreadStore extends EventEmitter {
     }
     const view = (t) => {
       const kids = (children.get(t.id) || []).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)).map(view);
-      const subtree = kids.reduce((acc, k) => addUsage(acc, k.subtreeUsage), t.usage);
+      const direct = exclusiveUsage(t, kids, byId);
+      const subtree = kids.reduce((acc, k) => addUsage(acc, k.subtreeUsage), direct.usage);
       // Cost is priced from the per-model deltas (a thread may switch models),
       // not from the last model seen. `cost` is null when nothing in this
       // thread is priced, and `costPriced` is false when only part of it is.
       const byModel = Object.fromEntries(
-        Object.entries(t.byModel).map(([m, u]) => {
+        Object.entries(direct.byModel).map(([m, u]) => {
           const est = estimateCost(u, m, this.pricing.table);
           return [m, { ...u, cost: est ? est.cost : null, priced: !!est }];
         }),
       );
-      const own = estimateCostByModel(t.byModel, this.pricing.table);
+      const own = estimateCostByModel(direct.byModel, this.pricing.table);
       const cost = !own.any ? 0 : own.pricedCount ? own.cost : null;
       const anyPricedInSubtree = cost !== null || kids.some((k) => k.subtreeCost !== null);
       const subtreeCost = anyPricedInSubtree ? kids.reduce((acc, k) => acc + (k.subtreeCost || 0), cost || 0) : null;
@@ -288,13 +313,14 @@ export class ThreadStore extends EventEmitter {
         contextWindow: t.contextWindow,
         contextUsed: t.lastContextTokens || 0,
         compacted: !!t.compacted,
-        usage: t.usage,
+        usage: direct.usage,
         last: t.last,
         byModel,
         cost,
         costPriced: own.priced,
         acus: t.acus,
         requests: t.requests,
+        activityRevision: t.activityRevision,
         startedAt: t.startedAt,
         updatedAt: t.updatedAt,
         lastActive,

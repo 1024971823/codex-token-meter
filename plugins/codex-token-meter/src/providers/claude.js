@@ -128,7 +128,7 @@ export class ClaudeStore extends ThreadStore {
         t.role = 'sub-agent';
         t.nickname = agentId ? this.agentName(file, agentId) : 'sidechain';
       }
-      t.startedAt = Date.parse(rec.timestamp) || Date.now();
+      t.startedAt = Date.parse(rec.timestamp) || null;
       this.threads.set(id, t);
       // A sub-agent seen before its parent still needs a parent node to hang from.
       if (parentId && !this.threads.has(parentId)) {
@@ -138,6 +138,9 @@ export class ClaudeStore extends ThreadStore {
         p.startedAt = t.startedAt;
         this.threads.set(parentId, p);
       }
+    } else if (!t.startedAt) {
+      // A title or cumulative cost row can precede the first dated message.
+      t.startedAt = Date.parse(rec.timestamp) || null;
     }
     return t;
   }
@@ -162,8 +165,10 @@ export class ClaudeStore extends ThreadStore {
     if (!rec || typeof rec !== 'object') return false;
     if (rec.type === 'cost-state' && rec.sessionId) {
       const t = this.threadFor(file, st, rec);
-      this.applyCostState(t, rec);
-      t.updatedAt = Math.max(t.updatedAt || 0, Date.parse(rec.timestamp) || Date.now());
+      const ts = Date.parse(rec.timestamp);
+      this.applyCostState(t, rec, ts);
+      // Replaying undated metadata on startup is not new agent activity.
+      if (Number.isFinite(ts)) t.updatedAt = Math.max(t.updatedAt || 0, ts);
       return true;
     }
     if (rec.type === 'custom-title' && rec.customTitle) {
@@ -173,7 +178,10 @@ export class ClaudeStore extends ThreadStore {
     }
     if (rec.type !== 'assistant' && rec.type !== 'user') return false;
     const t = this.threadFor(file, st, rec);
-    const ts = Date.parse(rec.timestamp) || Date.now();
+    // Undated turns are observable changes, but not evidence of activity at replay time.
+    t.activityRevision = (t.activityRevision || 0) + 1;
+    const at = Date.parse(rec.timestamp);
+    const ts = at || t.updatedAt || 0;
     if (rec.cwd) t.cwd = rec.cwd;
     if (rec.version && !t.provider) t.provider = `claude-code ${rec.version}`;
     if (rec.type === 'user') {
@@ -184,7 +192,6 @@ export class ClaudeStore extends ThreadStore {
       }
       t.status = 'running';
       t.updatedAt = Math.max(t.updatedAt || 0, ts);
-      if (t.parentId && this.threads.get(t.parentId)) this.threads.get(t.parentId).status = 'running';
       return true;
     }
     const msg = rec.message || {};
@@ -200,12 +207,17 @@ export class ClaudeStore extends ThreadStore {
     if (usage.total === 0) return true;
     t.lastContextTokens = usage.input;
     this.applyDelta(t, usage, ts, t.model);
+    // Transcripts can arrive in either order. Only keep dated deltas not yet covered.
+    if (t.parentId && Number.isFinite(at)) {
+      const cutoff = this.threads.get(t.parentId)?.costStateAt;
+      if (!Number.isFinite(cutoff) || at > cutoff) (t.pendingUsage ??= []).push({ at, model: t.model || 'unknown', usage });
+    }
     return true;
   }
 
   /** cost-state is cumulative session-wide (sub-agents included), so it replaces
    *  whatever was accumulated from per-message rows instead of adding to it. */
-  applyCostState(t, rec) {
+  applyCostState(t, rec, ts) {
     const byModel = {};
     for (const [rawKey, u] of Object.entries(rec.modelUsage || {})) {
       const model = rawKey.replace(/\[.*\]$/, ''); // claude-sonnet-5[1m] -> claude-sonnet-5
@@ -220,6 +232,8 @@ export class ClaudeStore extends ThreadStore {
     t.usage = total;
     t.byModel = byModel;
     t.hasCostState = true;
+    t.costStateAt = ts;
+    t.pendingUsage = undefined;
     t.hasUsageRecords = true;
     if (!t.model) t.model = Object.keys(byModel)[0];
   }

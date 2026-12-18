@@ -50,6 +50,25 @@ test('claude: per-response usage, cache buckets, sub-agent tree, dedupe of repea
   assert.equal(snap.totals.all.total, 3280);
 });
 
+test('claude: a sidechain replay cannot restart its finished parent, and undated turns advance the revision', () => {
+  const store = new ClaudeStore({ roots: [] });
+  const st = { info: { sessionId: 'root' } };
+  const ingest = data => store.ingestLine('example', st, JSON.stringify(data));
+  const done = { type: 'assistant', message: { stop_reason: 'end_turn' } };
+  const now = new Date().toISOString();
+  ingest({ ...done, timestamp: now });
+  ingest({ type: 'user', isSidechain: true });
+  ingest({ ...done, isSidechain: true });
+  const [root] = store.roots();
+  assert.equal(root.children[0].status, 'done');
+  assert.equal(root.status, 'done');
+  ingest({ type: 'user' });
+  ingest(done);
+  const [next] = store.roots();
+  assert.equal(next.lastActive, Date.parse(now));
+  assert.ok(next.activityRevision > root.activityRevision);
+});
+
 test('claude: appended lines update live', () => {
   const dir = tmp();
   const proj = path.join(dir, 'projects', 'p');
@@ -170,6 +189,55 @@ test('omp: reads session JSONL with message + model_usage records', () => {
 
 test('omp usage normalize folds cache into input', () => {
   assert.deepEqual(normalizeOmpUsage({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 }), { input: 130, cached: 100, cacheWrite: 20, output: 5, reasoning: 0, total: 135 });
+});
+
+test('claude: session-wide costs count a sidechain once without losing its own breakdown', () => {
+  const store = new ClaudeStore({ roots: [] });
+  const st = { info: { sessionId: 's' } };
+  const model = 'claude-sonnet-4-5-20250929';
+  const ingest = data => store.ingestLine('example', st, JSON.stringify({ sessionId: 's', ...data }));
+  ingest({ type: 'cost-state', modelUsage: { [model]: { inputTokens: 100 } } });
+  ingest({ type: 'assistant', isSidechain: true, message: { model, usage: { input_tokens: 20 } } });
+  const { sessions: [s], totals } = store.snapshot();
+  assert.equal(s.subtreeUsage.total, 100);
+  assert.equal(s.usage.total, 80);
+  assert.equal(s.children[0].usage.total, 20);
+  assert.equal(totals.subagents.total, 20);
+  assert.equal(totals.all.total, 100);
+  assert.equal(totals.byModel[model].total, 100);
+  close(totals.cost, s.subtreeCost);
+  close(s.subtreeCost, 100 * 3 / 1e6);
+  assert.equal(store.threads.get('s').usage.total, 100, 'never mutate raw counters for the ledger');
+  ingest({ type: 'assistant', isSidechain: true, message: { model: 'other-model', usage: { input_tokens: 5 } } });
+  assert.equal(store.roots()[0].subtreeUsage.total, 105, 'retain child models absent from the cumulative row');
+});
+
+test('claude: a dated cost-state covers only sub-agent usage through its timestamp', () => {
+  const store = new ClaudeStore({ roots: [] });
+  const model = 'claude-sonnet-4-5-20250929';
+  const ingest = (time, data, agentId) => store.ingestLine('example', { info: { sessionId: 's', agentId } },
+    JSON.stringify({ sessionId: 's', timestamp: `2026-12-01T${time}:00Z`, ...data }));
+  const state = (time, inputTokens) => ingest(time, { type: 'cost-state', modelUsage: { [model]: { inputTokens } } });
+  const child = (time, input) => ingest(time, { type: 'assistant', message: { model, usage: { input_tokens: input } } }, 'agent-a');
+
+  state('10:00', 100);
+  child('10:01', 20);
+  assert.equal(store.snapshot().totals.all.total, 120);
+  ingest('10:03', { type: 'user' }); // later activity is not a cost snapshot
+  child('09:59', 10); // an older response from the same transcript arrives late
+  const check = (raw) => {
+    const { sessions: [s], totals } = store.snapshot();
+    assert.equal(s.usage.total, 90);
+    assert.equal(s.children[0].usage.total, 30);
+    assert.equal(s.subtreeUsage.total, 120);
+    assert.equal(totals.byModel[model].total, 120);
+    close(totals.cost, 120 * 3 / 1e6);
+    close(s.subtreeCost, totals.cost);
+    assert.equal(store.threads.get('s').byModel[model].total, raw);
+  };
+  check(100);
+  state('10:02', 120);
+  check(120);
 });
 
 test('claude: cost-state replaces message usage; sub-agent meta names prefer description', () => {
