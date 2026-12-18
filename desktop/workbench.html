@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Agent Hub · 模型与新会话</title>
+<style>
+:root{
+  color-scheme:light;--bg:#eaeef0;--rail:#f5f8f9;--surface:#fff;--ink:#172328;--ink2:#3c4c53;--muted:#5b6d75;--line:#dae2e5;--line2:#c4cfd3;
+  --green:#2e8a4f;--accent:#267440;--wash:#eef8ec;--selected:#8abc80;--error:#9c4909;--soft:#f4f7f8;--halo:rgba(92,180,60,.13);
+  --shadow:0 10px 30px -22px #17232866,0 2px 6px -4px #17232833;
+  --mono:"JetBrains Mono","SFMono-Regular","Cascadia Mono",Consolas,monospace;
+  --ui:"Bahnschrift","DIN Alternate","Barlow","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+}
+[data-theme=dark]{color-scheme:dark;--bg:#0d1417;--rail:#121b1f;--surface:#18242a;--ink:#e3eeee;--ink2:#bed0d2;--muted:#a2b4b8;--line:#2e4147;--line2:#42575e;--green:#79d58e;--accent:#94de93;--wash:#203b30;--selected:#418c62;--error:#ffc083;--soft:#1e2d34;--halo:#195b3933}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+[hidden]{display:none!important}body,h1,h2,p{margin:0}body{height:100dvh;display:grid;grid-template-columns:218px minmax(0,1fr);color:var(--ink);font:14px/1.5 var(--ui);background:radial-gradient(ellipse at 94% 0,var(--halo),transparent 70%),var(--bg)}
+button,input{font:inherit;color:inherit}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:0;background:none;cursor:pointer}
+button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+code{font:12px/1.55 var(--mono);overflow-wrap:anywhere}svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#mesh{position:fixed;inset:0;pointer-events:none;opacity:.1;width:100%;height:100%;color:var(--muted);z-index:-1}
+aside{display:flex;flex-direction:column;min-height:0;background:var(--rail);padding:24px 14px 20px;border-right:1px solid var(--line);gap:14px}
+.brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;letter-spacing:-.035em;white-space:nowrap;margin:0 8px 13px}
+.brand svg{width:39px;height:31px;stroke-width:3.7;stroke-linecap:square;stroke-linejoin:miter;color:var(--green)}
+.caption{display:flex;align-items:center;justify-content:space-between;color:var(--muted);padding:0 10px;font-size:12px}
+.caption code,.crumb{font:10px var(--mono);letter-spacing:.13em;text-transform:uppercase}
+nav{min-height:0;flex:1;overflow:auto;padding:3px;display:flex;flex-direction:column;gap:6px}
+.tool{flex:none;display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;padding:11px 9px;text-align:left;border-radius:13px;border:1px solid transparent}
+.tool:hover:enabled,.icon:hover:enabled,.model:hover:enabled{background:var(--soft);border-color:var(--line2)}
+.tool[aria-pressed=true]{background:var(--surface);border-color:var(--line);box-shadow:var(--shadow)}
+.tool[aria-pressed=true] b{color:var(--accent)}.tool b{font-size:14px;font-weight:600}
+.tool small{display:block;color:var(--muted);font:11px/1.6 var(--mono);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-top:2px}
+.tag{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;font:600 13px var(--mono);background:color-mix(in srgb,currentColor 10%,var(--surface));color:var(--accent)}
+[data-tool=codex] .tag{color:#11736a}[data-tool=claude] .tag{color:#9b5312}[data-tool=antigravity] .tag{color:#295f9d}[data-tool=devin-local] .tag{color:#7451a8}
+[data-theme=dark] .tag{color:#87cec3}[data-theme=dark] [data-tool=claude] .tag{color:#f9b960}[data-theme=dark] [data-tool=antigravity] .tag{color:#91bcff}[data-theme=dark] [data-tool=devin-local] .tag{color:#c4a7f3}
+.asideNote{margin:0 10px;border-top:1px solid var(--line);padding-top:14px;font-size:12px;line-height:1.8;color:var(--muted)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:21px 26px 24px;gap:16px}
+header,.row,.bar,footer{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.crumb{color:var(--muted);margin-bottom:4px}.crumb b{color:var(--accent);font-weight:500}h1{font-size:23px;font-weight:600;letter-spacing:.02em}
+.icon{border:1px solid var(--line);background:var(--surface);width:36px;height:36px;flex:none;color:var(--ink2)}
+[data-theme=dark] #moon,:root:not([data-theme=dark]) #sun{display:none}
+.panel{display:flex;flex:1;min-height:0;flex-direction:column;border-radius:18px;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);--pad:22px;overflow:hidden}
+.summary{padding:20px var(--pad) 17px;background:linear-gradient(105deg,var(--wash),transparent 90%);border-bottom:1px solid var(--line)}
+#toolName{font-size:18px;letter-spacing:.01em}#command{font:12px var(--mono);color:var(--muted);margin-left:10px;font-weight:400}
+#reset{font-size:13px;color:var(--accent);font-weight:600;min-height:32px;white-space:nowrap}#reset:hover:enabled{text-decoration:underline}
+.pair{display:flex;align-items:baseline;gap:12px;margin-top:9px;color:var(--ink2);font-size:13px}.pair span{flex:none}.pair code{font-size:13px}
+#nextModel{color:var(--accent);font-weight:600;font-size:14px}
+.bar{padding:16px var(--pad) 12px;gap:8px}.bar h2{font-size:14px;white-space:nowrap;font-weight:600;margin-right:auto}#count{color:var(--muted);font:12px var(--mono);margin-left:6px}
+.search{display:flex;gap:7px;align-items:center;min-width:0;max-width:58%;padding:0 10px;background:var(--soft);border:1px solid var(--line);border-radius:10px;color:var(--muted)}.search svg{width:16px}.search:focus-within{border-color:var(--green)}
+input[type=search]{width:196px;min-width:0;border:0;background:transparent;color:var(--ink);height:34px;font-size:13px;outline:none}input::placeholder{color:var(--muted)}
+#models{display:flex;flex-direction:column;gap:6px;padding:3px var(--pad) 14px;overflow:auto;min-height:0;flex:1}
+.model{display:flex;flex:none;gap:12px;justify-content:flex-start;min-height:50px;padding:10px 14px;border:1px solid var(--line);text-align:left;border-radius:12px;overflow-wrap:anywhere}
+.model strong{font-size:14px;font-weight:500}.model code{display:block;color:var(--muted);margin-top:2px}.model[aria-pressed=true]{background:var(--wash);border-color:var(--selected)}
+.model::before{content:'';flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line2)}.model[aria-pressed=true]::before{border-color:var(--green);background:var(--green);box-shadow:inset 0 0 0 3px var(--surface)}
+.chosen{font-size:12px;color:var(--accent);margin-left:auto;white-space:nowrap}.model[aria-pressed=false] .chosen{display:none}
+.message{font-size:13px;color:var(--muted);line-height:1.8;padding:12px 0;overflow-wrap:anywhere}.warn{color:var(--error)!important}
+footer{flex:none;padding:16px var(--pad);border-top:1px solid var(--line);background:var(--rail);gap:12px}
+#status{font-size:12px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}#status.ok{color:var(--accent)}
+#start{background:#267440;color:#fff;min-height:42px;padding:0 18px;font-weight:600;white-space:nowrap;flex:none;border:1px solid transparent}#start:hover:enabled{background:#1d6033}
+#offline{align-self:center;max-width:490px;margin:auto 20px;line-height:1.9;padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+#offline code{display:block;padding:10px;background:var(--soft);border-radius:9px;margin-top:12px}
+@media(max-width:800px){body{grid-template-columns:180px minmax(0,1fr)}aside{padding-inline:8px}.tool{gap:8px;padding-inline:7px}main{padding:18px 16px;gap:12px}.panel{--pad:16px}.brand{font-size:19px}.bar{padding-top:12px}.summary{padding-block:14px}}
+@media(max-height:600px){aside{gap:6px;padding-block:14px}.asideNote,.crumb{display:none}.brand{margin-bottom:8px}.tool{padding-block:8px}main{padding-block:14px;gap:10px}h1{font-size:20px}.summary,footer{padding-block:10px}.pair{margin-top:4px}.bar{padding-block:10px}.panel{--pad:15px}}
+@media(max-width:620px){body{display:flex;flex-direction:column}aside{flex:none;gap:8px;padding:12px 10px 0;border-right:0;border-bottom:1px solid var(--line)}.brand{margin:0 6px}.caption,.crumb,.asideNote,.tag,.tool small{display:none}nav{flex:auto;flex-direction:row;padding-bottom:8px;gap:3px}.tool{display:block;padding:0 10px;min-height:44px}.tool b{font-size:13px}main{flex:1;padding:10px;gap:10px}.panel{--pad:12px}h1{font-size:18px}#theme{position:absolute;right:10px;top:5px}.bar,.summary,footer{padding-block:10px}.icon,#start,.search{min-height:44px}.chosen{display:none}#start{padding-inline:11px}.pair{gap:8px}.bar{gap:6px}.search{max-width:50%}.bar h2{font-size:13px}#command{display:none}}
+</style>
+</head>
+<body>
+<svg id="mesh" aria-hidden="true"><defs><pattern id="hex" width="78" height="45.0333" patternUnits="userSpaceOnUse"><path d="M13 0h26l13 22.5167-13 22.5166H13L0 22.5167ZM52 22.5167H78" stroke-width=".6"/></pattern></defs><rect width="100%" height="100%" fill="url(#hex)"/></svg>
+<aside>
+  <div class="brand" lang="en"><svg viewBox="0 0 44 32" aria-hidden="true"><path d="M3 27 13 5l9 22M8 19h10M26 5v22M40 5v22M26 16h14"/></svg>Agent Hub</div>
+  <div class="caption">本机工具 <code>CLI</code></div>
+  <nav id="tools" aria-label="选择本机 CLI"></nav>
+  <p class="asideNote">按工具分别记住模型。<br>不改变已有会话，也不修改 CLI 的全局配置。</p>
+</aside>
+<main>
+  <header>
+    <div><div class="crumb">Rhine Lab // <b>Workspace</b></div><h1>模型与新会话</h1></div>
+    <button id="theme" class="icon" title="切换明暗主题" aria-label="切换明暗主题">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="moon" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/><path id="sun" d="M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+    </button>
+  </header>
+  <section id="offline" hidden>请在桌面版打开「模型与新会话」。浏览器不能读取本机模型或启动终端。在项目根目录运行：<code>npm --prefix desktop run workbench</code></section>
+  <section class="panel" id="panel" hidden aria-label="模型设置">
+    <div class="summary">
+      <div class="row"><h2><span id="toolName"></span><span id="command"></span></h2><button id="reset">恢复默认</button></div>
+      <div class="pair" id="current" hidden><span>当前会话</span><code id="currentModel"></code></div>
+      <div class="pair"><span>下次新会话</span><code id="nextModel"></code></div>
+    </div>
+    <div class="bar">
+      <h2>可选模型<span id="count"></span></h2>
+      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zm-2 4.5 5 5"/></svg><input id="search" type="search" placeholder="搜索名称或模型 ID" aria-label="搜索名称或模型 ID" autocomplete="off" spellcheck="false"></label>
+      <button class="icon" id="refresh" title="重新读取此 CLI 的模型" aria-label="刷新模型目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+    </div>
+    <div id="models" role="group" aria-label="选择模型，选中后自动保存"></div>
+    <footer>
+      <p id="status" role="status" aria-live="polite"></p>
+      <button id="start" disabled title="选择项目目录后在终端新建会话"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>新建会话</button>
+    </footer>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const api = window.workbench;
+const tags = { codex:'CX', claude:'CC', antigravity:'AG', 'devin-local':'DV', omp:'OM' };
+const hint = '选中即保存。新建时选择项目目录，在系统终端中打开。';
+let ctx, tool, models = [], version = 0, loading = false, busy = false, problem = '';
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+function status(text, cls = '') {
+  $('status').textContent = text;
+  $('status').className = cls;
+}
+function setTheme(value) {
+  document.documentElement.dataset.theme = value === 'dark' ? 'dark' : 'light';
+}
+setTheme(localStorage.getItem('hub.theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
+$('theme').onclick = () => {
+  setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  localStorage.setItem('hub.theme', document.documentElement.dataset.theme);
+};
+function drawTools() {
+  $('tools').replaceChildren(...ctx.tools.map((t) => {
+    const b = el('button', null, 'tool');
+    b.dataset.tool = t.id;
+    const text = el('span');
+    text.append(el('b', t.name), el('small'));
+    b.append(el('span', tags[t.id], 'tag'), text);
+    b.onclick = () => load(t);
+    return b;
+  }));
+}
+function controls() {
+  for (const b of $('tools').children) {
+    const t = ctx.tools.find((item) => item.id === b.dataset.tool);
+    b.setAttribute('aria-pressed', t === tool);
+    b.querySelector('small').textContent = !t.installed ? '未找到 CLI' : t.selected || '跟随工具默认';
+    b.title = t.name + ' · ' + b.querySelector('small').textContent;
+    b.disabled = busy || (loading && t === tool);
+  }
+  $('toolName').textContent = tool.name;
+  $('command').textContent = tool.bin;
+  $('current').hidden = tool.id !== ctx.id || !ctx.current;
+  $('currentModel').textContent = ctx.current || '';
+  $('nextModel').textContent = tool.selected || '跟随工具默认';
+  const stale = !!tool.selected && !loading && !models.some((m) => m.id === tool.selected);
+  $('nextModel').classList.toggle('warn', stale);
+  $('start').disabled = busy || loading || stale || !tool.installed;
+  $('reset').disabled = busy || !tool.selected;
+  $('refresh').disabled = busy || loading;
+  $('search').disabled = busy || loading || !models.length;
+  $('models').setAttribute('aria-busy', loading);
+  for (const b of $('models').querySelectorAll('[data-model]')) {
+    b.setAttribute('aria-pressed', b.dataset.model === tool.selected);
+    b.disabled = busy;
+  }
+}
+function drawModels() {
+  const q = $('search').value.toLowerCase().trim();
+  const found = models.filter((m) => `${m.id} ${m.label}`.toLowerCase().includes(q));
+  $('count').textContent = loading || problem ? '' : q ? `${found.length}/${models.length}` : models.length;
+  const rows = found.map((m) => {
+    const b = el('button', null, 'model');
+    b.dataset.model = m.id;
+    const name = el('span');
+    name.append(el('strong', m.label));
+    if (m.id !== m.label) name.append(el('code', m.id));
+    b.append(name, el('span', '已选择', 'chosen'));
+    b.onclick = () => select(m.id, b);
+    return b;
+  });
+  if (!rows.length) {
+    const info = loading ? `正在从 ${tool.bin} 读取模型…` : problem || (q ? '无匹配结果，请更换关键词。' : '此 CLI 未返回可选模型，请检查账号和配置后刷新。');
+    rows.push(el('p', info, problem ? 'message warn' : 'message'));
+  }
+  $('models').replaceChildren(...rows);
+  $('models').scrollTop = 0;
+  controls();
+}
+async function load(t) {
+  if (busy) return;
+  const request = ++version;
+  tool = t;
+  problem = '';
+  models = [];
+  $('search').value = '';
+  loading = true;
+  status(hint);
+  drawModels();
+  try {
+    const result = await api.catalog(t.id);
+    if (request !== version) return;
+    models = result;
+    t.installed = true;
+  } catch (err) {
+    if (request !== version) return;
+    // A catalog error can also mean an installed CLI needs login.
+    const state = await api.init().catch(() => null);
+    if (request !== version) return;
+    t.installed = state?.tools.find((item) => item.id === t.id)?.installed ?? t.installed;
+    problem = err.message;
+  }
+  loading = false;
+  if (!t.installed) status('安装 CLI 后请刷新。');
+  else if (t.selected && !models.some((m) => m.id === t.selected)) status('无法确认已选模型。请刷新、改选或恢复默认。', 'warn');
+  else if (!models.length) status('未指定模型，可按 CLI 默认设置启动。');
+  drawModels();
+}
+async function select(id, source) {
+  if (busy || tool.selected === id) return;
+  busy = true;
+  controls();
+  try {
+    tool.selected = await api.select(tool.id, id);
+    status(id ? `已保存。下次从工作台新建 ${tool.name} 会话时自动使用。` : '已恢复默认。工作台将不再指定模型。', 'ok');
+  } catch (err) { status(err.message, 'warn'); }
+  finally {
+    busy = false;
+    controls();
+    (source || $('start')).focus({ preventScroll: true });
+  }
+}
+$('search').oninput = drawModels;
+$('refresh').onclick = () => load(tool);
+$('reset').onclick = () => select(null);
+$('start').onclick = async () => {
+  if ($('start').disabled) return;
+  busy = true;
+  controls();
+  status('请选择项目目录，确认后将在终端启动…');
+  try {
+    const opened = await api.start(tool.id, tool.selected);
+    status(opened ? `已请求终端打开 ${tool.name}，请在终端中继续。` : '已取消，模型偏好保持不变。', opened ? 'ok' : '');
+  } catch (err) { status(err.message, 'warn'); }
+  finally { busy = false; controls(); $('start').focus(); }
+};
+async function init() {
+  if (!api) { $('offline').hidden = false; return; }
+  ctx = await api.init();
+  if (ctx.theme) setTheme(ctx.theme);
+  $('panel').hidden = false;
+  drawTools();
+  await load(ctx.tools.find((t) => t.id === ctx.id) || ctx.tools.find((t) => t.installed) || ctx.tools[0]);
+}
+init().catch((error) => { $('panel').hidden = true; $('offline').textContent = error.message; $('offline').hidden = false; });
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Agent Token Meter desktop app: runs the multi-provider hub + local dashboard
 // in the main process and shows it in a main window, an always-on-top mini
 // window and a tray menu. Everything stays on 127.0.0.1.
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -16,6 +16,8 @@ const { Hub, PROVIDER_IDS, PROVIDER_META } = await load('src/hub.js');
 const { startWeb } = await load('src/web.js');
 const { useSqlJs } = await load('src/sqlite.js');
 const { UsageLedger } = await load('src/ledger.js');
+const { Workbench } = await load('src/workbench.js');
+const WORKBENCH_PAGE = path.join(HERE, 'workbench.html');
 try {
   useSqlJs(createRequire(import.meta.url)('sql.js'));
 } catch {}
@@ -74,6 +76,9 @@ let baseUrl;
 let mainWin = null;
 let miniWin = null;
 let settingsWin = null;
+let workbenchWin = null;
+let workbench;
+let workbenchContext;
 let tray = null;
 let quitting = false;
 
@@ -171,6 +176,29 @@ function openSettings() {
   return settingsWin;
 }
 
+function openWorkbench(provider, sessionId, theme) {
+  const id = PROVIDER_META[provider]?.tool && PROVIDER_IDS.includes(provider) ? provider : null;
+  if (workbenchWin && !workbenchWin.isDestroyed()) {
+    workbenchWin.show();
+    workbenchWin.focus();
+    if (!id || workbench?.starting) return;
+  } else {
+    workbenchWin = new BrowserWindow({
+      width: 920, height: 680, minWidth: 640, minHeight: 480, title: 'Agent Hub', show: !SMOKE,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d1417' : '#eaeef0',
+      webPreferences: { ...webPrefs(), preload: path.join(HERE, 'workbench-preload.cjs') },
+    });
+    workbenchWin.setMenuBarVisibility(false);
+    workbenchWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    workbenchWin.webContents.on('will-navigate', (event) => event.preventDefault());
+    workbenchWin.on('closed', () => (workbenchWin = null));
+  }
+  // The existing session is context for display only, never a launch target or directory.
+  const current = id && sessionId ? hub.stores[id]?.threads.get(sessionId)?.model : null;
+  workbenchContext = { id, current: typeof current === 'string' ? current : null, theme };
+  workbenchWin.loadFile(WORKBENCH_PAGE);
+}
+
 function buildTray() {
   const img = nativeImage.createFromPath(path.join(HERE, 'build', 'tray.png'));
   if (process.platform === 'darwin') img.setTemplateImage(true);
@@ -185,6 +213,7 @@ function buildTray() {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: '打开仪表盘', click: openMain },
+        { label: 'Agent Hub · 模型与新会话', click: () => openWorkbench() },
         { label: '悬浮小窗', click: openMini },
         { label: '小窗置顶', type: 'checkbox', checked: config.miniOnTop, click: (i) => setMiniOnTop(i.checked) },
         { type: 'separator' },
@@ -224,6 +253,42 @@ ipcMain.handle('atm:always-on-top', (e, on) => {
 ipcMain.handle('atm:is-always-on-top', (e) => !!BrowserWindow.fromWebContents(e.sender)?.isAlwaysOnTop());
 ipcMain.handle('atm:open-mini', () => void openMini());
 ipcMain.handle('atm:open-settings', () => void openSettings());
+// The dashboard may only show the picker. The local, sandboxed workbench is
+// the only frame allowed to request model discovery, preferences or launch.
+function requirePage(event, win, url) {
+  if (!win || win.isDestroyed() || event.sender !== win.webContents ||
+      event.senderFrame !== win.webContents.mainFrame || event.senderFrame?.url !== url) {
+    throw new Error('此窗口不能操作工作台。');
+  }
+}
+
+ipcMain.handle('atm:open-workbench', (event, provider, sessionId, theme) => {
+  requirePage(event, mainWin, `${baseUrl}/`);
+  openWorkbench(provider, sessionId, theme);
+});
+
+function workbenchHandler(action, handler) {
+  ipcMain.handle(`workbench:${action}`, async (event, ...args) => {
+    requirePage(event, workbenchWin, pathToFileURL(WORKBENCH_PAGE).href);
+    try {
+      workbench ??= new Workbench({ file: path.join(app.getPath('userData'), 'workbench-models.json') });
+      return { value: await handler(...args) };
+    } catch (error) {
+      return { error: error.code ? '系统操作失败，请检查安装与目录权限。' : error.message };
+    }
+  });
+}
+
+workbenchHandler('init', () => ({ tools: workbench.tools(), ...workbenchContext }));
+workbenchHandler('catalog', (id) => workbench.catalog(id));
+workbenchHandler('select', (id, model) => workbench.select(id, model));
+workbenchHandler('start', (id, model) => workbench.start(id, model, async () => {
+  const parent = workbenchWin;
+  const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
+    title: `选择项目目录 · ${PROVIDER_META[id].name}`, buttonLabel: '在此新建会话', properties: ['openDirectory'],
+  });
+  return canceled || parent.isDestroyed() ? null : filePaths[0];
+}));
 ipcMain.handle('atm:provider-status', () => hub.snapshot({ limit: 0 }).providers);
 ipcMain.handle('atm:get-settings', () => ({
   providers: config.providers,
@@ -268,7 +333,7 @@ ipcMain.handle('atm:save-settings', async (_e, s) => {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => openMain());
+  app.on('second-instance', (_event, argv) => argv.includes('--workbench') ? openWorkbench() : openMain());
   app.on('before-quit', () => {
     quitting = true;
     ledger?.detach();
@@ -285,7 +350,8 @@ if (!app.requestSingleInstanceLock()) {
     await restartServer();
     if (SMOKE) return smoke();
     buildTray();
-    openMain();
+    if (process.argv.includes('--workbench')) openWorkbench();
+    else openMain();
     if (process.argv.includes('--mini')) openMini();
   });
 }
