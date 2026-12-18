@@ -29,7 +29,7 @@ Codex 插件另外提供五种界面：
 
 每个来源有一个状态：**活跃**（有最近会话）、**已连接**（找到数据目录）、**已安装**（找到命令或正在运行的桌面应用，但还没有数据）、**未发现**、**需要 API 密钥**、**错误**。同时检测正在运行的 Codex / Claude / Antigravity / Devin 桌面应用和 Codex / Claude / Antigravity / Devin / omp 命令行进程。
 
-**界面**：明日方舟「莱茵生命」风格：白/金属底色 + 绿/青/橙点缀、蜂巢动态背景、扫描线。主窗口是仪表盘，左侧导航分五页：
+**界面**：明日方舟「莱茵生命」风格：白/金属底色 + 绿/青/橙点缀、蜂巢动态背景、扫描线。桌面版在同一个主窗口里工作。顶部切换「Token 仪表盘」「任务中心」「模型与新会话」「设置」，明暗主题共用。切换页面时会保留仪表盘当前视图、任务筛选和未提交的退回意见。仪表盘左侧还有五个用量页面：
 
 | 页面 | 内容 |
 |---|---|
@@ -42,13 +42,24 @@ Codex 插件另外提供五种界面：
 - 顶部可以按来源筛选、选择会话时间范围（最近 30 分钟 ~ 全部会话）；所选页面、来源、会话和主题会记住。
 - 开场有仿「访问验证」动画，每个标签页只播一次，点击或按任意键跳过；网址加 `?noboot` 可直接跳过。
 - 数字滚动、token 变化时卡片闪烁；系统开启「减少动态效果」时自动关闭所有动画。
-- 左下角切换明暗主题。窗口宽度 ≤ 860px 时左侧导航变成顶部导航栏。
+- 桌面版点右上角切换明暗主题，网页版在仪表盘左下角。窗口宽度 ≤ 860px 时，用量页面的左侧导航变成顶部导航栏。
 - 会话卡片可以用 Tab 键聚焦、Enter / 空格选择。
-- 托盘菜单里可以打开**置顶悬浮小窗**、看各来源状态、设置开机自启；关掉主窗口会缩到托盘。
+- 关掉主窗口会缩到托盘。托盘菜单里的功能也会切换到同一个主窗口。需要独立显示用量时，点右上角「悬浮窗」或托盘菜单里的「悬浮小窗」，可设置置顶。
+
+**Agent Hub · 任务中心（仅桌面版）**
+
+点顶部「任务中心」，或从托盘打开。开发环境可用 `npm --prefix desktop run tasks`。一个主会话对应一项任务，子代理活跃情况和用量合并展示。按智能体、项目路径或关键词筛选；按 `/` 搜索、`↑` / `↓` 切换任务。点「活动记录」看会话与本机操作，右上角时钟可看全部动态。
+
+- **等我处理**：来源明确报告等待、报错、中止，或你手动标记需要处理。并非所有工具都报告等待状态；输入和批准仍需回到原工具。
+- **工作中**：主会话或子代理报告运行且近 5 分钟有更新。**最近会话**包含普通回合结束、空闲或运行信号过期的会话。来源状态是线索，不代表任务已交付。
+- **待验收**：手动点「标为待验收」，在原工具或项目核对结果。验收通过会自动归档；「退回修改」必填意见，保存后移入「等我处理」，**不会自动给 AI 发消息**。
+- **已归档**：也可以不验收直接归档。手动状态优先，选择「恢复跟随会话」后按来源重新分类。可从任务详情逐步撤销本机操作，撤销本身也会留在活动记录中。
+
+仅操作过的任务会在桌面用户数据目录的 `workbench-tasks.json` 中保存会话摘要（含标题、项目路径、模型、用量）、操作和意见。标题可能包含首条消息的片段，请勿在意见中填写敏感信息。超出监测范围后仍可查看已保存快照。任务记录不写入用量账本、项目文件或工具配置，不通过网页 API 提供。
 
 **Agent Hub · 模型与新会话（仅桌面版）**
 
-1. 在仪表盘顶部或托盘菜单打开「模型与新会话」。也可以从「会话与代理」的会话详情点「选择下次会话模型」，直接定位到对应工具。
+1. 在主窗口顶部或托盘菜单选择「模型与新会话」。也可以从「会话与代理」的会话详情点「选择下次会话模型」，直接定位到对应工具。
 2. 选择本机 CLI（Codex、Claude Code、Antigravity `agy`、Devin 本地或 `omp`），搜索名称或 ID，点选即保存。列表来自该 CLI，不是历史用量或计价表。账号或配置变动后可刷新。
 3. 点「新建会话」，选择可信的项目目录。工作台会在该目录复查所选模型，再在系统终端打开 CLI；若模型不可用，请改选或「恢复默认」。取消选目录不会启动会话，也不会清除偏好。
 
@@ -66,7 +77,7 @@ Codex 插件另外提供五种界面：
 
 莱茵生命 ∞ 标志取自开源粉丝主题 [Galaxy-2001/Rhine-Lab-Codex-Theme](https://github.com/Galaxy-2001/Rhine-Lab-Codex-Theme)（MIT 许可），见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。「莱茵生命」「明日方舟」及相关标识归鹰角网络（Hypergryph）等权利人所有，本项目是非官方的粉丝风格工具，与其无关。
 
-**设置**：托盘 → 设置。可以开关每个来源；填 Devin API 密钥（app.devin.ai → Settings → Devin API → Service users），密钥用系统钥匙串（safeStorage）加密存在本机，只发给 `api.devin.ai`。也可以用环境变量 `DEVIN_API_KEY` / `DEVIN_ORG_ID`。
+**设置**：点顶部或托盘菜单中的「设置」。可以开关每个来源；填 Devin API 密钥（app.devin.ai → Settings → Devin API → Service users），密钥用系统钥匙串（safeStorage）加密存在本机，只发给 `api.devin.ai`。切到其他页面会清空尚未保存的密钥输入。也可以用环境变量 `DEVIN_API_KEY` / `DEVIN_ORG_ID`。
 
 **安装**：到 GitHub Actions 的 `desktop` 工作流下载对应系统的安装包（`.exe` / `.dmg` / `.AppImage` / `.deb`），或自己构建：
 
@@ -75,7 +86,7 @@ cd desktop
 npm install
 npx install-electron --no      # Electron 43 需要 Node >= 22.12
 npm start                      # 开发运行
-npm run workbench              # 直接打开 Agent Hub 的模型与新会话窗口
+npm run workbench              # 直接切到 Agent Hub 的模型与新会话页面
 npm run dist                   # 打包当前系统的安装包，输出到 desktop/dist/
 ```
 
@@ -294,7 +305,7 @@ npm test                 # node:test，含真实 Codex rollout 作为 fixture
 npm run mock             # 本地 mock Responses API（:18080），用于无 key 生成父子 agent 会话
 ```
 
-仪表盘是单个文件 `plugins/codex-token-meter/web/index.html`（CSS / HTML / JS 内联，无构建步骤），悬浮小窗是 `web/mini.html`；两者都通过 `/api/events` 接收 SSE 快照。模型选择与启动使用独立的 `desktop/workbench.html` 和受限 Electron IPC，不提供 HTTP 启动接口。
+仪表盘是单个文件 `plugins/codex-token-meter/web/index.html`（CSS / HTML / JS 内联，无构建步骤），悬浮小窗是 `web/mini.html`；两者都通过 `/api/events` 接收 SSE 快照。桌面版以 `desktop/shell.html` 为导航，在一个主窗口内按需创建并切换 `WebContentsView`。各页面的 Electron IPC 分别校验来源、主框架和地址，浏览器没有任务记录读写或模型启动接口。
 
 mock 用法：在 `$CODEX_HOME/config.toml` 中配置 `model_provider = "mock"`，`base_url = "http://127.0.0.1:18080/v1"`，然后 `codex exec "SPAWN_TEST"` 会生成一个主 agent 和两个子 agent（explorer / worker），子 agent 会多轮请求，便于观察实时变化。`MOCK_CHILD_DELAY_MS`、`MOCK_CHILD_STEPS` 可调节节奏。
 
