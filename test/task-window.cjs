@@ -104,6 +104,9 @@ async function run(app, BrowserWindow, ipcMain) {
   await until(() => dashboard(`!!document.querySelector('#appTitle') && !document.querySelector('#boot')`), 'dashboard ready');
   assert.equal(await shell('document.title'), 'Agent Hub · Token 仪表盘', 'initial view must select its tab without a second click');
   assert.equal(await shell(`document.querySelector('.brand span').textContent`), 'Agent Hub');
+  const mark = `svg => [svg.getAttribute('viewBox'), ...Array.from(svg.querySelectorAll('path'), p => p.getAttribute('d'))]`;
+  assert.deepEqual(await shell(`(${mark})(document.querySelector('.brand svg'))`),
+    await dashboard(`(${mark})(document.querySelector('#brand .rl-mark'))`), 'keep the Rhine Lab mark after the boot screen closes');
   assert.equal(await shell(`document.querySelector('[aria-current=page]')?.dataset.page`), 'dashboard');
   assert.equal(await shell('typeof window.hub.navigate'), 'function');
   assert.equal(await dashboard('typeof window.atm.saveSettings'), 'undefined');

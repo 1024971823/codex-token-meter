@@ -3,7 +3,7 @@
 ## Rhine Lab mark
 
 The Rhine Lab ∞ mark (the ribbon path and the plus/minus shapes) in
-`plugins/codex-token-meter/web/index.html` and `plugins/codex-token-meter/web/mini.html`
+`desktop/shell.html`, `plugins/codex-token-meter/web/index.html` and `plugins/codex-token-meter/web/mini.html`
 is copied from the SVG assets of
 [Galaxy-2001/Rhine-Lab-Codex-Theme](https://github.com/Galaxy-2001/Rhine-Lab-Codex-Theme)
 (`runtime/assets/watermark-light-still.svg`, commit `407d4a11fb632c18d805bc0b59571f740dc488d6`).
