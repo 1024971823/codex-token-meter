@@ -32,7 +32,7 @@ body{background:radial-gradient(1200px 700px at 85% -10%,rgba(92,180,60,.12),tra
 .brand small{display:block;font:10px/1.3 var(--mono);color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
 @keyframes spin{to{transform:rotate(360deg)}}
 nav{position:relative;display:flex;flex-direction:column;gap:4px}
-nav .ind{position:absolute;left:0;right:0;top:0;height:46px;border-radius:14px;background:var(--plate2);box-shadow:var(--shadow);transition:transform .45s var(--ease);z-index:0}
+nav .ind{position:absolute;left:0;right:0;top:0;height:46px;border-radius:14px;background:var(--plate2);box-shadow:var(--shadow);transition:transform .22s var(--ease);z-index:0}
 nav .ind::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--green)}
 nav button{position:relative;z-index:1;display:flex;align-items:center;gap:12px;height:46px;padding:0 14px;border:0;background:none;color:var(--ink2);font:inherit;font-size:14px;cursor:pointer;border-radius:14px;text-align:left;transition:color .25s}
 nav button:hover{color:var(--ink)}
@@ -68,11 +68,8 @@ select{height:34px;border-radius:11px;border:1px solid var(--line2);background:v
 .views{position:relative;flex:1;min-height:0;overflow:auto;padding:6px 34px 40px;scroll-behavior:smooth}
 .view{display:none}
 .view.on{display:block}
-.view.enter{animation:viewIn .55s var(--ease) both}
-@keyframes viewIn{from{opacity:0;transform:translateY(14px) scale(.99);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-.view.enter .plate,.view.enter .si,.view.enter .ag{animation:plateIn .6s var(--ease) both}
-.view.enter .plate:nth-child(2),.view.enter .ag:nth-child(2),.view.enter .si:nth-child(2){animation-delay:.06s}.view.enter .plate:nth-child(3),.view.enter .ag:nth-child(3),.view.enter .si:nth-child(3){animation-delay:.12s}.view.enter .plate:nth-child(n+4),.view.enter .ag:nth-child(n+4),.view.enter .si:nth-child(n+4){animation-delay:.18s}
-@keyframes plateIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.views::view-transition-group(*){animation-duration:.18s;animation-timing-function:var(--ease)}
+.views::view-transition{pointer-events:none}
 .grid{display:grid;gap:22px;margin-bottom:22px}
 .g-hero{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -742,23 +739,34 @@ function render() {
   RENDER[view]();
   animateIn(el);
 }
+let pendingView = null;
 function setView(v, first) {
   if (!VIEWS[v]) return;
+  pendingView = null;
   view = v; localStorage.setItem('ctm.view', v);
-  document.querySelectorAll('.view').forEach((s) => { s.classList.toggle('on', s.id === 'v-' + v); s.classList.remove('enter'); });
-  const cur = $('v-' + v); void cur.offsetWidth; cur.classList.add('enter');
-  clearTimeout(setView.t); setView.t = setTimeout(() => cur.classList.remove('enter'), 900);
+  document.querySelectorAll('.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
   const btns = [...document.querySelectorAll('#nav button')];
   btns.forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   const i = btns.findIndex((b) => b.dataset.view === v);
   $('navInd').style.transform = `translateY(${btns[i].offsetTop}px)`;
   $('viewTitle').textContent = VIEWS[v][0]; $('crumb').textContent = VIEWS[v][1];
-  if (!first) $('views').scrollTop = 0;
+  if (!first) $('views').scrollTo({ top: 0, behavior: 'instant' });
   render();
 }
 
 /* ---------- events ---------- */
-$('nav').onclick = (e) => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); };
+$('nav').onclick = (e) => {
+  const target = e.target.closest('button[data-view]')?.dataset.view;
+  if (!target || target === (pendingView || view)) return;
+  const panel = $('views');
+  if (!panel.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(target);
+  // Skipped transitions still run their update callback. Ignore superseded clicks.
+  pendingView = target === view ? null : target;
+  if (!pendingView) return panel.activeViewTransition?.skipTransition();
+  const change = panel.startViewTransition(() => { if (pendingView === target) setView(target); });
+  // Cancelling a pending transition rejects ready, not its update callback.
+  change.ready.catch(error => { if (error.name !== 'AbortError') throw error; });
+};
 $('provSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; provFilter = b.dataset.pf; localStorage.setItem('ctm.provider', provFilter); $('provSeg').dataset.html = ''; render(); };
 $('views').oninput = (e) => { if (e.target && e.target.id === 'ssearch') { searchQuery = e.target.value; renderSessions(); } };
 $('views').onclick = (e) => {

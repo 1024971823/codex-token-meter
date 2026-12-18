@@ -82,6 +82,8 @@ let miniWin = null;
 const views = new Map();
 const loads = new WeakMap();
 let activePage = 'dashboard';
+let front = null; // The requested page may still be loading behind this view.
+let transition = null;
 let theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
 let workbench;
 let workbenchContext;
@@ -135,7 +137,10 @@ function routeLinks(win, external = false) {
 
 function layoutPage() {
   const [width, height] = mainWin.getContentSize();
-  views.get(activePage)?.setBounds({ x: 0, y: HEADER_HEIGHT, width, height: Math.max(0, height - HEADER_HEIGHT) });
+  const bounds = { x: 0, y: HEADER_HEIGHT, width, height: Math.max(0, height - HEADER_HEIGHT) };
+  for (const view of views.values()) {
+    if (view.getVisible() || view === views.get(activePage)) view.setBounds(bounds);
+  }
 }
 
 function notifyPage() {
@@ -149,17 +154,111 @@ function notifyPage() {
 function loadSurface(surface, url) {
   const load = { failed: false };
   loads.set(surface, load);
-  load.ready = surface.webContents.loadURL(url).catch(() => {
-    if (loads.get(surface) !== load || surface.webContents.isDestroyed()) return;
+  const contents = surface.webContents;
+  load.ready = contents.loadURL(url).catch(() => {
+    if (loads.get(surface) !== load || contents.isDestroyed()) return;
     load.failed = true;
     if (surface === views.get(activePage)) {
-      surface.setVisible(false);
+      finishTransition();
+      for (const view of views.values()) view.setVisible(false);
+      front = null;
       notifyPage();
     } else if (surface === mainWin || surface === miniWin) {
       console.error('无法加载窗口，请重新打开。');
     }
   });
+  // A settings save may replace the dashboard load while we are preparing it.
+  if (transition?.to === surface) {
+    finishTransition();
+    switchPage(views.get(activePage));
+  }
   return load.ready;
+}
+
+// Fade the old live view over an already painted destination. No screenshots
+// or page data cross renderer boundaries. A root image keeps the body's
+// background inside the animation instead of on Chromium's opaque canvas.
+const PAGE_FADE = `
+  html, dialog[open], dialog[open]::backdrop { pointer-events: none !important }
+  html { background-image: linear-gradient(transparent, transparent) }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes hub-out { from { opacity: 1 } to { opacity: 0 } }
+    html, dialog[open], dialog[open]::backdrop {
+      animation: hub-out 180ms cubic-bezier(.25,.1,.25,1) both paused !important;
+    }
+  }`;
+
+// Two frames refresh a retained page after layout changes. For a cold page
+// the compositor can still lag behind rAF, especially with no fade to cover it.
+const PAGE_PAINT = `new Promise(resolve => {
+  const deadline = performance.now() + 400;
+  const painted = () => {
+    if (performance.getEntriesByName('first-contentful-paint').length || performance.now() >= deadline) resolve();
+    else requestAnimationFrame(painted);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(painted));
+})`;
+
+function finishTransition() {
+  if (!transition) return;
+  const { outgoing, to, style, timer } = transition;
+  transition = null;
+  clearTimeout(timer);
+  if (to.webContents && !to.webContents.isDestroyed()) {
+    // Electron ignores the renderer's hidden notification while throttling is off.
+    to.webContents.setBackgroundThrottling(true);
+    if (to !== front) to.setVisible(false);
+  }
+  style.then(key => {
+    if (key && !outgoing.isDestroyed()) return outgoing.removeInsertedCSS(key);
+  }).catch(() => {});
+}
+
+function present(view) {
+  mainWin.contentView.addChildView(view);
+  view.setVisible(true);
+  if (front && front !== view) front.setVisible(false);
+  front = view;
+  if (view === views.get(activePage)) view.webContents.focus();
+}
+
+async function switchPage(view, animate = true) {
+  // Discard superseded loads immediately. Once a fade starts, let it finish
+  // without snapping and go straight to the last tab requested in that time.
+  if (animate && (transition?.fading || transition?.to === view)) return;
+  const load = loads.get(view);
+  finishTransition();
+  if (view === front) { view.webContents.focus(); return; }
+  if (!front || !animate) return present(view);
+  const outgoing = front.webContents;
+  const contents = view.webContents;
+  mainWin.webContents.focus();
+  const style = outgoing.insertCSS(PAGE_FADE).catch(() => null);
+  const next = transition = { outgoing, to: view, style };
+  await load.ready;
+  if (next !== transition || load.failed || contents.isDestroyed()) return;
+  // Covered WebContentsViews normally suspend animation frames. Only lift
+  // throttling while prepainting; never show the cached frame of a hidden tab.
+  contents.setBackgroundThrottling(false);
+  view.setVisible(true);
+  const done = () => {
+    if (next !== transition) return;
+    present(view);
+    finishTransition();
+    const latest = views.get(activePage);
+    if (latest !== view) switchPage(latest);
+  };
+  next.timer = setTimeout(done, 600); // Hidden or minimized during the handoff.
+  await Promise.all([style, contents.executeJavaScriptInIsolatedWorld(1001, [{ code: PAGE_PAINT }]).catch(() => {})]);
+  if (next !== transition) return;
+  if (!mainWin.isVisible() || outgoing.isDestroyed()) return done();
+  next.fading = true;
+  await outgoing.executeJavaScriptInIsolatedWorld(1001, [{ code: `
+    Promise.all(document.getAnimations().filter(a => a.animationName === 'hub-out').map(a => {
+      a.play();
+      return a.finished.then(() => {});
+    }))` }]).catch(() => {});
+  done();
 }
 
 function createMain() {
@@ -175,11 +274,14 @@ function createMain() {
   win.on('close', (e) => {
     if (!quitting && tray) {
       e.preventDefault();
+      finishTransition();
       views.get('settings')?.webContents.send('hub:leave');
       win.hide();
     }
   });
   win.on('closed', () => {
+    finishTransition();
+    front = null;
     for (const view of views.values()) {
       if (!view.webContents.isDestroyed()) view.webContents.close();
     }
@@ -200,26 +302,27 @@ function openPage(page, reload = false) {
     // A never-shown host has no composited surface for child-view screenshots.
     view = new WebContentsView({ webPreferences: { ...webPrefs(preload), offscreen: SMOKE, focusOnNavigation: false } });
     routeLinks(view, page === 'dashboard');
-    view.setBackgroundColor(theme === 'dark' ? '#0d1417' : '#eaeef0');
+    view.setVisible(false);
+    view.setBackgroundColor('#00000000');
     view.webContents.on('did-finish-load', () => view.webContents.send('hub:theme', theme));
     views.set(page, view);
-    mainWin.contentView.addChildView(view);
+    mainWin.contentView.addChildView(view, 0);
     reload = true;
   }
   if (activePage === 'settings' && page !== activePage) views.get('settings')?.webContents.send('hub:leave');
   activePage = page;
   layoutPage();
-  for (const other of views.values()) other.setVisible(other === view);
   if (reload || loads.get(view)?.failed || view.webContents.isCrashed()) {
     loadSurface(view, page === 'dashboard' ? `${baseUrl}/` : localURL(page));
   }
+  const animate = !SMOKE && mainWin.isVisible() && !mainWin.isMinimized();
   if (!first && !SMOKE) {
     if (mainWin.isMinimized()) mainWin.restore();
     if (!mainWin.isVisible()) mainWin.show();
     if (!mainWin.isFocused()) mainWin.focus();
   }
+  switchPage(view, animate);
   notifyPage();
-  view.webContents.focus();
   return view;
 }
 

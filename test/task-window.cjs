@@ -130,11 +130,38 @@ async function run(app, BrowserWindow, ipcMain) {
     assert.equal(bounds.y, await shell(`document.querySelector('header').getBoundingClientRect().bottom`));
     assert.deepEqual([bounds.width, bounds.y + bounds.height], main.getContentSize());
   }
+  // The second click can arrive before the first view-transition callback.
+  await dashboard(`document.querySelector('[data-view=models]').click(); document.querySelector('[data-view=overview]').click()`);
+  await dashboard(`document.getElementById('views').activeViewTransition?.finished`);
+  assert.ok(await dashboard(`!!document.querySelector('#v-overview.on')`), 'the last dashboard click wins, even when returning immediately');
   await dashboard(`document.querySelector('[data-view=history]').click()`);
   await until(() => dashboard(`!!document.querySelector('#v-history.on [data-histcsv]')`), 'history toolbar ready');
+  // A cold page must not replace the painted dashboard with an empty native surface.
   const request = main.webContents.session.webRequest;
+  let resumeTasks;
+  request.onBeforeRequest({ urls: ['file:///*tasks.html'] }, (_info, callback) => { resumeTasks = callback; });
   await shell(`document.querySelector('#openTasks').click()`);
+  await until(() => resumeTasks, 'held cold task request');
+  assert.ok(dash.getVisible(), 'keep the previous page on screen while the destination loads');
+  assert.equal(main.contentView.children.filter(view => view.getVisible()).length, 1);
+  assert.equal(await dashboard(`getComputedStyle(document.querySelector('[data-view=models]')).pointerEvents`), 'none', 'the departing page cannot take stray clicks');
+  await navigate('dashboard', dashURL);
+  resumeTasks({});
+  request.onBeforeRequest(null);
+  await until(() => main.contentView.children.some(view => tasksURL.test(view.webContents.getURL()) && !view.webContents.isLoadingMainFrame()), 'cancelled destination finished loading');
+  assert.equal(await activeView(dashURL), dash, 'a superseded load must never take over');
+  await until(() => dashboard(`getComputedStyle(document.querySelector('[data-view=models]')).pointerEvents === 'auto'`), 'restored input after cancellation');
+  const motion = await shell(`!matchMedia('(prefers-reduced-motion: reduce)').matches`);
+  const readyTasks = main.contentView.children.find(view => tasksURL.test(view.webContents.getURL()));
+  await shell(`document.querySelector('#openTasks').click()`);
+  if (motion) {
+    await until(() => readyTasks.getVisible() && dash.getVisible(), 'both live pages overlap for the transition');
+    await until(() => dashboard(`document.documentElement.getAnimations().some(a => a.playState === 'running')`), 'outgoing page fades over the incoming page');
+  }
   const win = await activeView(tasksURL);
+  assert.equal(win, readyTasks);
+  assert.equal(await win.webContents.executeJavaScript('getComputedStyle(document.documentElement).opacity'), '1');
+  assert.ok(await win.webContents.executeJavaScript(`performance.getEntriesByName('first-contentful-paint').length`), 'first paint before handoff, even with reduced motion');
   const evaluate = expr => win.webContents.executeJavaScript(expr, true);
   const shown = selector => until(() => evaluate(`!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`), selector);
   const click = async selector => { await shown(selector); await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`); };
@@ -226,6 +253,16 @@ async function run(app, BrowserWindow, ipcMain) {
   await until(() => settings.webContents.executeJavaScript(`document.getElementById('msg').textContent === '已保存'`), 'save in place');
   assert.equal(await activeView(/\/settings\.html$/), settings);
   await until(() => settings.webContents.executeJavaScript(`document.visibilityState === 'visible' && document.hasFocus()`), 'settings retains focus after dashboard reload');
+  for (const page of ['tasks', 'workbench', 'dashboard', 'settings', 'tasks']) {
+    await shell(`document.querySelector('[data-page=${page}]').click()`);
+    await wait(25); // interrupt the prepaint of an already loaded view
+  }
+  await until(() => shell(`document.querySelector('[aria-current=page]')?.dataset.page === 'tasks'`), 'rapid tab selection');
+  assert.equal(await activeView(tasksURL), win);
+  for (const view of [dash, win, models, settings]) {
+    assert.equal(view.webContents.getBackgroundThrottling(), true, 'restore throttling after navigation');
+    await until(() => view.webContents.executeJavaScript(`document.hidden === ${view !== win}`), 'only the selected page may remain active');
+  }
   assert.equal(await navigate('tasks', tasksURL), win);
   await until(() => evaluate(`document.visibilityState === 'visible' && document.hasFocus()`), 'task keyboard focus');
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '/' });

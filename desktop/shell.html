@@ -16,7 +16,13 @@ button svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.7
 .brand svg{color:var(--accent);flex:none}
 nav,.actions{gap:5px}button{font:inherit;cursor:pointer;gap:8px;justify-content:center;background:transparent;color:var(--dim);border:0;border-radius:10px;height:36px;padding:0 14px}
 button:hover{color:var(--fg);background:var(--hover)}button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-[aria-current=page]{background:var(--wash);color:var(--accent);font-weight:600}
+nav{position:relative;isolation:isolate}
+nav::before{content:"";position:absolute;left:0;top:0;bottom:0;z-index:-1;pointer-events:none;border-radius:10px;background:var(--wash);width:var(--tab-width,0);transform:translateX(var(--tab-x,0))}
+nav button[aria-current=page]{background:transparent;color:var(--accent);font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+  nav.moving::before{transition:transform .22s cubic-bezier(.22,.8,.24,1),width .2s ease}
+  nav button{transition:color .16s,background-color .16s}
+}
 .actions{margin-left:auto}.actions button{font-size:13px;padding:0 10px}#theme{width:36px;padding:0}
 #loadError{padding:26px;color:var(--dim)}
 [data-theme=dark] #moon,:root:not([data-theme=dark]) #sun{display:none}
@@ -46,15 +52,25 @@ button:hover{color:var(--fg);background:var(--hover)}button:focus-visible{outlin
 <p role="alert" id="loadError" hidden>页面加载失败。请再次点击上方的页面名称重试。</p>
 <script>
 const buttons = document.querySelectorAll('[data-page]');
+const nav = document.querySelector('nav');
+function positionTab() {
+  const current = nav.querySelector('[aria-current=page]');
+  if (!current) return;
+  nav.style.setProperty('--tab-x', `${current.offsetLeft}px`);
+  nav.style.setProperty('--tab-width', `${current.offsetWidth}px`);
+}
+new ResizeObserver(positionTab).observe(nav);
 for (const b of buttons) b.onclick = () => window.hub.navigate(b.dataset.page);
 window.hub.onPage((page, failed) => {
   document.getElementById('loadError').hidden = !failed;
+  if (nav.querySelector('[aria-current]')) nav.classList.add('moving');
   for (const b of buttons) {
     if (b.dataset.page === page) {
       b.setAttribute('aria-current', 'page');
       document.title = `Agent Hub · ${b.textContent}`;
     } else b.removeAttribute('aria-current');
   }
+  positionTab();
 });
 document.getElementById('openMini').onclick = () => window.hub.openMini();
 function theme(value) {

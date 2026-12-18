@@ -8,7 +8,7 @@
   :root { color-scheme:light; --bg:#eaeef0; --panel:#fff; --border:#cfdbdf; --fg:#172328; --dim:#50666e; --accent:#087c70; --green:#267440; --yellow:#975800; --red:#b22f2a; }
   [data-theme=dark] { color-scheme:dark; --bg:#0d1417; --panel:#1c292e; --border:#31474e; --fg:#e3eeee; --dim:#aec0c8; --accent:#64dfcc; --green:#91dc93; --yellow:#ffc169; --red:#ff8c83; }
   * { box-sizing:border-box; }
-  body { margin:0 auto; max-width:1160px; background:var(--bg); color:var(--fg); font:14px/1.5 "Bahnschrift","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; padding:22px 26px; accent-color:var(--green); }
+  body { margin:0; min-height:100dvh; background:var(--bg); color:var(--fg); font:14px/1.5 "Bahnschrift","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; padding:22px max(26px, (100% - 1108px) / 2); accent-color:var(--green); }
   h1 { font-size:23px; margin:0; }
   main { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:32px; }
   @media(max-width:920px){main{display:block}}
