@@ -31,8 +31,8 @@ mkdir -p "$METER"
 rsync -a --delete "$PLUGIN_SRC/src" "$PLUGIN_SRC/web" "$PLUGIN_SRC/bin" "$METER/"
 
 if [ -d "$SHELL_DIR" ]; then
-  step "sync desktop shell (desktop/*.mjs -> resources/app)"
-  rsync -a "$REPO/desktop/" "$SHELL_DIR/" --include='*.mjs' --include='*.html' --include='*.json' --exclude='*' 2>/dev/null || true
+  step "sync desktop shell and preload bridges (desktop/ -> resources/app)"
+  rsync -a "$REPO/desktop/" "$SHELL_DIR/" --include='*.mjs' --include='*.cjs' --include='*.html' --include='*.json' --exclude='*'
 fi
 
 # asar present means Electron loads the stale packaged shell instead of resources/app
